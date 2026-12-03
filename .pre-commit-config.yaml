@@ -1,7 +1,17 @@
-# Runs automatically before each commit once you've done `make setup` (which calls
-# `pre-commit install`). Keeps small, mechanical problems out of PRs so review time
-# goes to actual logic instead of "please run black".
+# Install with `pre-commit install`. `--no-verify` skips these hooks; the
+# conventions job on the pull request still checks the branch name.
+default_install_hook_types: [pre-commit]
 repos:
+  - repo: local
+    hooks:
+      - id: branch-name
+        name: branch name matches type/kebab-case
+        entry: python3 scripts/git_conventions.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:

@@ -1,146 +1,172 @@
+# data/ — Ukrainian language datasets
 
-# data/ — data card
+## Datasets and sources
 
-> **Why this matters:** deciding a dataset's license and provenance *before* you start
-> building is a lot cheaper than discovering after your final report is written that
-> you're not actually allowed to redistribute it, or that you can't say where it came
-> from. Fill this file in as one of the first things you do, not the last.
+| Dataset | Purpose | Source |
+|---|---|---|
+| mmlu_ukr | Multiple-choice questions across academic subjects | [INSAIT-Institute/mmlu_ukr](https://huggingface.co/datasets/INSAIT-Institute/mmlu_ukr) |
+| ifeval_ukr | Instruction following with explicit constraints | [INSAIT-Institute/ifeval_ukr](https://huggingface.co/datasets/INSAIT-Institute/ifeval_ukr) |
+| XL-Sum, Ukrainian v2.0 | News article summarization | [Official XL-Sum repository](https://github.com/csebuetnlp/xl-sum) |
+| wiki-instruction-dialogs | Wikipedia-based text transformation and extraction tasks | [lapa-llm/wiki-instruction-dialogs](https://huggingface.co/datasets/lapa-llm/wiki-instruction-dialogs) |
 
-## Name and source
+## Size and splits
 
-**UCI Wine Recognition Data**, accessed via `sklearn.datasets.load_wine`. Originally
-donated to the UCI Machine Learning Repository in 1991 by Forina, M. et al.,
-Institute of Pharmaceutical and Food Analysis and Technologies (Genoa, Italy). Results
-of a chemical analysis of wines grown in the same region of Italy, from three
-different cultivars.
+| Dataset | Loaded splits | Size documented in the notebook                                                                     |
+|---|---|-----------------------------------------------------------------------------------------------------|
+| mmlu_ukr | `dev`, `validation`, `test` | `dev`: 285 examples across 57 subjects, 5 per subject; validation/test counts require a clean rerun |
+| ifeval_ukr | `train` | 541 unique prompts                                                                                  |
+| XL-Sum Ukrainian | `train`, `validation`, `test` | 43,201 / 5,399 / 5,399 examples                                                                     |
+| wiki-instruction-dialogs | `train` | 30,684 examples                                                                                     |
 
-- UCI page: <https://archive.ics.uci.edu/dataset/109/wine>
-- Bundled directly in scikit-learn — no external download needed, see "How to get it" below.
+The saved MMLU shape output reports five columns and 5,399 rows for both test
+and validation, matching the XL-Sum shapes later in the notebook. These outputs
+appear stale; rerun the MMLU loading and shape cells together before reporting
+those split sizes.
 
-## License and terms of use
 
-No explicit license file accompanies the original 1991 UCI submission (it predates
-standard dataset-licensing practice). scikit-learn redistributes it as one of its
-built-in "toy datasets" for examples and teaching. Treat it as free to use for
-research and educational purposes; if you use it in a report or publication, cite
-the original source (see below) rather than just "scikit-learn". There are no known
-commercial-use restrictions, but because there's no formal license grant, avoid
-presenting it as your own collected data in anything beyond a course project context.
 
-**Citation**, if you need one:
+The notebook preserves the source splits and creates no additional train/test
+partition. A split named `train` describes the upstream dataset; loading it here
+does not mean that it is used to train a model.
 
-> Forina, M. et al. (1991). *PARVUS — An Extendible Package for Data Exploration,
-> Classification and Correlation*. Institute of Pharmaceutical and Food Analysis and
-> Technologies, Via Brigata Salerno, 16147 Genoa, Italy.
+## Schema and prompt preparation
 
-## Size and format
+### mmlu_ukr
 
-- 178 samples, 13 numeric features, 3 classes (cultivars)
-- One CSV file, `data/raw/wine.csv`, ~11 KB
-- No train/test files on disk — the split is generated at runtime from a fixed seed (see "Splits" below), so there's only ever one raw file to keep in sync
 
-## Schema
+- `question`: question text.
+- `subject`: academic subject.
+- `choices`: sequence of answer options.
+- `answer`: zero-based index of the correct option; cast to `uint8` in the development dataframe.
 
-| Column | Type | Description | Units |
-|---|---|---|---|
-| `alcohol` | float | Alcohol content | % vol |
-| `malic_acid` | float | Malic acid | g/L |
-| `ash` | float | Ash | g/L |
-| `alcalinity_of_ash` | float | Alkalinity of ash | — |
-| `magnesium` | float | Magnesium | mg/L |
-| `total_phenols` | float | Total phenols | — |
-| `flavanoids` | float | Flavanoids | — |
-| `nonflavanoid_phenols` | float | Non-flavanoid phenols | — |
-| `proanthocyanins` | float | Proanthocyanins | g/L |
-| `color_intensity` | float | Color intensity | — |
-| `hue` | float | Hue | — |
-| `od280/od315_of_diluted_wines` | float | OD280/OD315 of diluted wines (protein content proxy) | — |
-| `proline` | float | Proline | mg/L |
-| `target` | int | Cultivar: `0`, `1`, or `2` | — |
+`mmlu_prompt_formation(record)` includes the subject, question, and numbered
+options, then requests only the correct option number. It returns the prompt
+and an integer answer index. Options use `0`, `1`, `2`, and `3`.
+Repeated spaces in the question are collapsed.
 
-## `data/raw/` vs. `data/interim/` vs. `data/processed/`
+### ifeval_ukr
 
-This project's pipeline is simple enough to go straight from `data/raw/wine.csv` to
-features in memory (see `src/wine_origin/features.py`) — so `data/interim/` and
-`data/processed/` are currently empty (just a `.gitkeep` each, so the folders exist
-after a fresh clone). If your project adds a real multi-step pipeline — e.g.
-cleaning/joining raw sources into an intermediate form, then engineering features from
-that — `data/interim/` is where the intermediate, not-yet-final form goes, and
-`data/processed/` is where the model-ready output goes. Same rule as `data/raw/`:
-never commit the files themselves, only document what's in them here.
+- `key`: record identifier.
+- `prompt`: instruction-following prompt.
+- `instruction_id_list`: identifiers of the constraints to verify.
+- `kwargs`: parameter dictionaries corresponding to those constraints.
 
-## How to get it
+`ifeval_prompt_formation(record)` returns the prompt and a list of instruction
+IDs paired with their non-null parameters. It collapses repeated spaces in the
+prompt. The returned metadata supports later verification; the notebook does
+not implement the instruction checkers or provide a reference answer.
 
-```bash
-python scripts/download_data.py
+### XL-Sum Ukrainian
+
+- `id`: article identifier.
+- `url`: source article URL.
+- `title`: article title.
+- `summary`: reference summary.
+- `text`: article body.
+
+`xlsum_prompt_formation(record)` asks for a summary and includes the title,
+URL, and article text. It returns the prompt and the original reference summary.
+Repeated spaces in the title and article text are collapsed.
+
+### wiki-instruction-dialogs
+
+- `task`: task category.
+- `instruction`: requested operation.
+- `input`: source text.
+- `output`: reference response.
+- `conversations`: conversation representation of the example.
+
+`wiki_prompt_formation(record)` combines the task, input, and instruction and
+returns the prompt with the reference output. It collapses repeated spaces in
+the input and instruction. The `conversations` field is inspected but is not
+used by this prompt function.
+
+## How to load the data
+
+Run the notebook with `notebooks/` as the working directory. Its imports use
+`pandas`, `numpy`, and Hugging Face `datasets`; remote Parquet loading also needs
+a Parquet engine and Hugging Face filesystem support.
+
+MMLU and IFEval are read directly from Hugging Face Parquet files:
+
+```python
+import pandas as pd
+
+mmlu_dev = pd.read_parquet(
+    "hf://datasets/INSAIT-Institute/mmlu_ukr/data/dev-00000-of-00001.parquet"
+)
+ifeval = pd.read_parquet(
+    "hf://datasets/INSAIT-Institute/ifeval_ukr/data/train-00000-of-00001.parquet"
+)
 ```
 
-This materializes `sklearn`'s built-in dataset to
-`data/raw/wine.csv` and writes its sha256 to `data/raw/CHECKSUMS.txt`. It's idempotent
-— if the checksum already matches, it does nothing on a re-run.
+The MMLU validation and test files follow the same naming pattern with
+`validation` and `test` in place of `dev`.
 
-## Splits
+For XL-Sum, download the Ukrainian Parquet files from Hugging Face by running this command from the project root:
 
-Stratified 80/20 train/test split, `random_state=42` (see `config/default.yaml`'s
-`seed` and `split` keys), computed at runtime in `wine_origin.data.train_test_split_stratified`
-— not stored as separate files, so there's exactly one raw file to keep an eye on. No
-overlap between train and test is verified by `tests/test_data.py`.
+```bash
+hf download csebuetnlp/xlsum \
+  --repo-type dataset \
+  --revision refs/convert/parquet \
+  --include "ukrainian/**" \
+  --local-dir data/raw/xlsum
+```
 
-## Personal data
+The notebook loads the local training, validation, and test splits as follows:
 
-None. This is chemical measurement data with no connection to individuals.
+```python
+from pathlib import Path
+from datasets import load_dataset
 
-## Scraping
+cwd = Path.cwd()
+PROJECT_ROOT = cwd.parent if cwd.name == "notebooks" else cwd
+data_dir = PROJECT_ROOT / "data" / "raw" / "xlsum" / "ukrainian"
 
-Not applicable — this dataset was not scraped; it comes from a 1991 laboratory
-chemical analysis, redistributed via scikit-learn.
+xlsum = load_dataset("parquet", data_files={
+    "train": str(data_dir / "train" / "0000.parquet"),
+    "validation": str(data_dir / "validation" / "0000.parquet"),
+    "test": str(data_dir / "test" / "0000.parquet"),
+})
+<<<<<<< HEAD
+=======
 
-## Known limitations and biases
+>>>>>>> a09d8a3 (chore: fixed readme for data and proposal folders)
+train_df = xlsum["train"].to_pandas()
+val_df = xlsum["validation"].to_pandas()
+test_df = xlsum["test"].to_pandas()
+```
 
-- Small (178 samples) — expect wide confidence intervals on any metric, and treat
-  single-run numbers with caution (see the "why one seed isn't enough" note in the
-  root README).
-- Mild class imbalance: 59 / 71 / 48 samples across the three cultivars.
-- All samples are from one region of Italy — a model trained on this data has not
-  seen wines from other regions, and nothing in the data or the model should be
-  assumed to generalize beyond similar cultivars.
+The Wikipedia dataset is loaded directly from Hugging Face:
 
-## Ethical risks
+```python
+wiki = load_dataset("lapa-llm/wiki-instruction-dialogs")
+```
 
-Low: this is chemical composition data with no personal, demographic, or otherwise
-sensitive information. The main risk is over-generalizing a model trained on 178
-samples from one region as if it said something universal about wine chemistry.
+## Licenses and attribution
 
-## Version and checksum
+The source pages list the following licenses:
 
-`data/raw/CHECKSUMS.txt` (committed to git, unlike the data itself) records the
-sha256 of the exact file this project was built and tested against. Regenerate and
-compare with `python scripts/download_data.py`.
+| Dataset | Published license |
+|---|---|
+| [mmlu_ukr](https://huggingface.co/datasets/INSAIT-Institute/mmlu_ukr) | Apache-2.0 |
+| [ifeval_ukr](https://huggingface.co/datasets/INSAIT-Institute/ifeval_ukr) | Apache-2.0 |
+| [XL-Sum](https://github.com/csebuetnlp/xl-sum#license) | CC BY-NC-SA 4.0; the repository restricts use to non-commercial research |
+| [wiki-instruction-dialogs](https://huggingface.co/datasets/lapa-llm/wiki-instruction-dialogs) | CC BY 4.0 |
 
----
+Retain source attribution and consult the linked dataset cards for the applicable
+terms and citations. XL-Sum states that the original copyright holders retain
+copyright in its contents. Its requested citation is Hasan et al. (2021),
+[XL-Sum: Large-Scale Multilingual Abstractive Summarization for 44 Languages](https://aclanthology.org/2021.findings-acl.413/).
 
-## If your project's data is too large or private for this pattern
+## Limitations and ethical considerations
 
-The pattern above — a small dataset, materialized on demand, checksum committed
-instead of the data — doesn't fit every project. If yours doesn't:
+These datasets cover academic questions, constrained instructions, news, and
+encyclopedic text. They provide a limited view of Ukrainian language performance;
+results may depend on task distribution, translation quality, and prompt format.
+Wikipedia task counts are imbalanced, particularly for `masked_sentence`.
 
-- **Large but shareable**: Git LFS, DVC + cloud storage (S3/GCS/etc.), or Hugging Face
-  Datasets are all reasonable; pick based on whether your team already uses one of them.
-- **Already hosted elsewhere**: if the data already lives on Kaggle, just document the
-  dataset URL and the `kaggle datasets download <owner>/<dataset>` command (via the
-  `kaggle` CLI) instead of re-hosting it yourself.
-- **You need a DOI** (e.g. citing a specific dataset version in a paper or proposal):
-  Zenodo — same idea as the models/README.md Hugging Face pattern, but for data.
-- **Private (can't be public at all)**: keep it out of git entirely, document exactly
-  how to request access in this file, and note that CI/graders will need a documented
-  path to get it too.
-
-> [!warning]
-> `git rm big_or_private_file.csv` does **not** remove it from git history — the file
-> is still sitting in every commit before that removal, downloadable by anyone with
-> repo access. If a data file with real access restrictions is ever committed by
-> mistake, don't just delete it in a new commit: treat it like a leaked secret (see the
-> root README's note on that) and either rewrite history properly (`git filter-repo`)
-> before anyone else pulls, or accept it needs to be revoked/rotated at the source.
-> Deciding your storage approach *before* the first commit is much cheaper than fixing
-> this after the fact.
+News and Wikipedia passages can mention real people and sensitive events. The
+notebook performs no personal-data filtering, factual verification, or bias audit.
+It loads existing datasets and performs no new web scraping. Public benchmark
+content may also overlap with model pretraining data; 
