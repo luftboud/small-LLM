@@ -39,6 +39,15 @@ def clean_xlsum(df):
     df = df.drop_duplicates(subset=["text"], keep="first").copy()
     return df
 
+def mmlu_input_keys(df):
+    return list(zip(df["question"], df["choices"].map(tuple)))
+
+def clean_mmlu(df, evaluation_df):
+    evaluation_keys = set(mmlu_input_keys(evaluation_df))
+    keep = [key not in evaluation_keys for key in mmlu_input_keys(df)]
+
+    return df.loc[keep].copy()
+
 
 def prepare_calibration_data(mmlu_df, ifeval_df, xlsum_df, wiki_df, records_num=128, random_state=42):
     datasets = {"mmlu": mmlu_df, "ifeval": ifeval_df, "xlsum": xlsum_df, "wiki": wiki_df}
@@ -79,11 +88,11 @@ def prepare_prompt_dataset(tokenizer, records, calibration=False):
 
     return evaluation_datasets
 
-def calibration_evaluation(calibration_df, mmlu_df, ifeval_df, xlsum_df, wiki_df):
+def calibration_evaluation(calibration_df, ifeval_df, wiki_df):
     if not isinstance(calibration_df, pd.DataFrame):
         calibration_df = calibration_df.to_pandas()
 
-    datasets = {"mmlu": mmlu_df, "ifeval": ifeval_df, "xlsum": xlsum_df, "wiki": wiki_df}
+    datasets = {"ifeval": ifeval_df, "wiki": wiki_df}
     evaluation_data = {}
 
     for name, df in datasets.items():
