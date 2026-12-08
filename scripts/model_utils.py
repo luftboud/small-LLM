@@ -5,6 +5,7 @@ from accelerate import init_empty_weights
 from hqq.core.quantize import HQQLinear
 from transformers import AutoConfig, Gemma3ForConditionalGeneration, GenerationConfig
 
+
 def get_linear_layers(model, layer_names, decoder_path="model.layers"):
     decoder_blocks = model.get_submodule(decoder_path)
     selected_layers = {}
@@ -32,11 +33,13 @@ def clear_memory():
     if torch.backends.mps.is_available():
         torch.mps.empty_cache()
 
+
 def model_size_mb(model):
     """
     Helper function to retrieve model size in MiB.
     """
     return model.get_memory_footprint() / 1_000_000
+
 
 def load_baseline_model(model_id, revision,
                         dtype=torch.bfloat16, device_map={"": "cuda:0"}):
@@ -50,9 +53,11 @@ def save_hqq_checkpoint(model, tokenizer, save_dir):
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
 
-    quantized_state = { name: layer.state_dict() for name, layer in model.named_modules() if isinstance(layer, HQQLinear)}
+    quantized_state = {name: layer.state_dict()
+                       for name, layer in model.named_modules() if isinstance(layer, HQQLinear)}
     prefixes = tuple(name + "." for name in quantized_state)
-    regular_state = {name: tensor for name, tensor in model.state_dict().items() if not name.startswith(prefixes)}
+    regular_state = {name: tensor for name, tensor in model.state_dict().items()
+                     if not name.startswith(prefixes)}
     torch.save({"regular": regular_state, "hqq": quantized_state}, save_dir / "hqq_weights.pt")
 
     model.config.save_pretrained(save_dir)

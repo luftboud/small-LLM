@@ -7,6 +7,7 @@ from scripts.prompt_formation import (mmlu_prompt_formation,
                                       wiki_prompt_formation,
                                       prompt_chat_formation)
 
+
 def load_mmlu(split):
     splits = {'test': 'data/test-00000-of-00001.parquet',
               'dev': 'data/dev-00000-of-00001.parquet',
@@ -14,8 +15,11 @@ def load_mmlu(split):
 
     return pd.read_parquet("hf://datasets/INSAIT-Institute/mmlu_ukr/" + splits[split])
 
+
 def load_ifeval():
-    return pd.read_parquet("hf://datasets/INSAIT-Institute/ifeval_ukr/data/train-00000-of-00001.parquet")
+    return pd.read_parquet(
+        "hf://datasets/INSAIT-Institute/ifeval_ukr/data/train-00000-of-00001.parquet")
+
 
 def load_xlsum(root, split):
     ds = load_dataset("parquet", data_files={
@@ -24,9 +28,11 @@ def load_xlsum(root, split):
 
     return ds.to_pandas()
 
+
 def load_wiki(split="train"):
     ds = load_dataset("lapa-llm/wiki-instruction-dialogs", split=split)
     return ds.to_pandas()
+
 
 def clean_wiki(df):
     df = df.copy()
@@ -34,13 +40,16 @@ def clean_wiki(df):
 
     return df
 
+
 def clean_xlsum(df):
     df = df.copy()
     df = df.drop_duplicates(subset=["text"], keep="first").copy()
     return df
 
+
 def mmlu_input_keys(df):
     return list(zip(df["question"], df["choices"].map(tuple)))
+
 
 def clean_mmlu(df, evaluation_df):
     evaluation_keys = set(mmlu_input_keys(evaluation_df))
@@ -49,14 +58,17 @@ def clean_mmlu(df, evaluation_df):
     return df.loc[keep].copy()
 
 
-def prepare_calibration_data(mmlu_df, ifeval_df, xlsum_df, wiki_df, records_num=128, random_state=42):
+def prepare_calibration_data(mmlu_df, ifeval_df, xlsum_df,
+                             wiki_df, records_num=128, random_state=42):
     datasets = {"mmlu": mmlu_df, "ifeval": ifeval_df, "xlsum": xlsum_df, "wiki": wiki_df}
     calibration_records = {}
 
     for name, df in datasets.items():
-        calibration_records[name] = df.sample(n=records_num, random_state=random_state, replace=False)
+        calibration_records[name] = df.sample(
+            n=records_num, random_state=random_state, replace=False)
 
     return calibration_records
+
 
 def prepare_prompt_dataset(tokenizer, records, calibration=False):
     prompt_creation = {"mmlu": mmlu_prompt_formation, "ifeval": ifeval_prompt_formation,
@@ -71,7 +83,8 @@ def prepare_prompt_dataset(tokenizer, records, calibration=False):
         for name_idx, record in df.iterrows():
             prompt, reference = prompt_function(record)
 
-            example = {"name": name, "name_idx": str(name_idx), "text": prompt_chat_formation(tokenizer, prompt)}
+            example = {"name": name, "name_idx": str(
+                name_idx), "text": prompt_chat_formation(tokenizer, prompt)}
 
             if not calibration:
                 example["reference"] = reference
@@ -88,6 +101,7 @@ def prepare_prompt_dataset(tokenizer, records, calibration=False):
 
     return evaluation_datasets
 
+
 def calibration_evaluation(calibration_df, ifeval_df, wiki_df):
     if not isinstance(calibration_df, pd.DataFrame):
         calibration_df = calibration_df.to_pandas()
@@ -96,7 +110,8 @@ def calibration_evaluation(calibration_df, ifeval_df, wiki_df):
     evaluation_data = {}
 
     for name, df in datasets.items():
-        calibration_indices = set(calibration_df.loc[calibration_df["name"] == name, "name_idx"].astype(str))
+        calibration_indices = set(
+            calibration_df.loc[calibration_df["name"] == name, "name_idx"].astype(str))
         keep = ~df.index.astype(str).isin(calibration_indices)
         evaluation_data[name] = df.loc[keep].copy()
 
