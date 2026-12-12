@@ -1,6 +1,7 @@
-import torch
 import gc
 from pathlib import Path
+
+import torch
 from accelerate import init_empty_weights
 from hqq.core.quantize import HQQLinear
 from transformers import AutoConfig, Gemma3ForConditionalGeneration, GenerationConfig
@@ -41,10 +42,10 @@ def model_size_mb(model):
     return model.get_memory_footprint() / 1_000_000
 
 
-def load_baseline_model(model_id, revision,
-                        dtype=torch.bfloat16, device_map={"": "cuda:0"}):
-    model = Gemma3ForConditionalGeneration.from_pretrained(model_id, revision=revision,
-                                                           dtype=dtype, device_map=device_map)
+def load_baseline_model(model_id, revision, dtype=torch.bfloat16, device_map={"": "cuda:0"}):
+    model = Gemma3ForConditionalGeneration.from_pretrained(
+        model_id, revision=revision, dtype=dtype, device_map=device_map
+    )
 
     return model.eval()
 
@@ -53,11 +54,15 @@ def save_hqq_checkpoint(model, tokenizer, save_dir):
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
 
-    quantized_state = {name: layer.state_dict()
-                       for name, layer in model.named_modules() if isinstance(layer, HQQLinear)}
+    quantized_state = {
+        name: layer.state_dict()
+        for name, layer in model.named_modules()
+        if isinstance(layer, HQQLinear)
+    }
     prefixes = tuple(name + "." for name in quantized_state)
-    regular_state = {name: tensor for name, tensor in model.state_dict().items()
-                     if not name.startswith(prefixes)}
+    regular_state = {
+        name: tensor for name, tensor in model.state_dict().items() if not name.startswith(prefixes)
+    }
     torch.save({"regular": regular_state, "hqq": quantized_state}, save_dir / "hqq_weights.pt")
 
     model.config.save_pretrained(save_dir)
@@ -75,8 +80,7 @@ def load_hqq_checkpoint(save_dir, device="cuda:0", dtype=torch.bfloat16):
     model.load_state_dict(checkpoint["regular"], strict=False, assign=True)
 
     for name, state in checkpoint["hqq"].items():
-        layer = HQQLinear(None,  None, compute_dtype=dtype,
-                          device=device, initialize=False)
+        layer = HQQLinear(None, None, compute_dtype=dtype, device=device, initialize=False)
         layer.load_state_dict(state)
         model.set_submodule(name, layer)
 
