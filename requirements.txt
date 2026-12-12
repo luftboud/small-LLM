@@ -19,3 +19,5 @@ tensorboard==2.21.0
 optuna==5.0.0
 trl==1.16.0
 rouge-score==0.1.2
+pytorch-ignite==0.5.5
+python-dotenv==1.2.4
