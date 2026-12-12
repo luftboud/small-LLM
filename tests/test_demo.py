@@ -90,6 +90,7 @@ def test_report_rows_differ_by_pair():
         "ROUGE-1",
         "ROUGE-2",
         "ROUGE-L",
+        "Jensen-Shenon Loss",
         "Size (MB)",
         "Parameters (M)",
     ]
@@ -105,7 +106,7 @@ def test_report_rows_differ_by_pair():
     ]
     assert report["pruning"][0]["base"] == "3.8468"
     assert report["pruning"][1]["compressed"] == "983.22"
-    assert report["pruning"][5]["compressed"] == "0.0226"
+    assert report["pruning"][5]["compressed"] == "0.0358"
     assert [row["name"] for row in report["quantization"]] == [
         "Loss",
         "Size (MB)",
