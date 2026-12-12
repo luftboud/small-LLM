@@ -68,9 +68,17 @@ def clean_mmlu(df, evaluation_df):
 
 
 def prepare_calibration_data(
-    mmlu_df, ifeval_df, xlsum_df, wiki_df, records_num=128, random_state=42
+    mmlu_df, ifeval_df, xlsum_df, wiki_df, records_num=128, random_state=42, include_ifeval=True
 ):
+    """Sample calibration prompts from every source.
+
+    ifeval_ukr is also the IFEval evaluation set: with include_ifeval=False it is left
+    out, so IFEval can be scored on all 541 prompts. With the default (True) drop the
+    sampled prompts from the IFEval evaluation of every model (see calibration_evaluation).
+    """
     datasets = {"mmlu": mmlu_df, "ifeval": ifeval_df, "xlsum": xlsum_df, "wiki": wiki_df}
+    if not include_ifeval:
+        del datasets["ifeval"]
     calibration_records = {}
 
     for name, df in datasets.items():

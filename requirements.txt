@@ -21,3 +21,6 @@ trl==1.16.0
 rouge-score==0.1.2
 pytorch-ignite==0.5.5
 python-dotenv==1.2.4
+langdetect==1.0.9
+immutabledict==4.3.1
+nltk==3.10.4
