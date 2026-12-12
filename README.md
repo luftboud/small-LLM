@@ -7,7 +7,7 @@ Term project for "Artificial Intelligence" course, which explores quantization, 
 
 ## Comparison UI demo
 
-The project includes a local web demo for exploring model compression techniques. The interface provides a home page, method cards, and a prompt screen for testing models. Knowledge distillation includes separate BERT and Qwen tabs, while pruning and quantization each have a Gemma tab. Users can enter a prompt to compare the outputs of the baseline and compressed models. 
+The project includes a local web demo for exploring model compression techniques. The interface provides a home page, method cards, and a prompt screen for testing models. Knowledge distillation includes separate BERT and Qwen tabs, while pruning and quantization each have a Gemma tab. Users can enter a prompt to compare the outputs of the baseline and compressed models.
 
 Metrics results come from `results/demo_metrics.json` and remain fixed across prompts. Model weights are loaded from local directories specified in `config/default.yaml`, loaded after running notebook for each method:
 
@@ -115,18 +115,22 @@ ruff check . && ruff format --check .
 
 ```
 .
-├── src/model_origin/     # the package: config, data, models, evaluate, cli.py 
+├── src/model_origin/     # the package: config, data, models, evaluate, cli.py
 ├── scripts/              # download_data.py, run_experiment.py
 ├── app/                  # the interactive Comparison UI (see app/README.md)
 ├── notebooks/             # 01-05, executed (see notebooks/README.md)
 ├── tests/                 # test_data.py, test_models.py, test_reproducibility.py
 ├── config/default.yaml    # every hyperparameter, path, and the seed — nothing hardcoded in src/
 ├── data/                  # raw data NOT committed; data/README.md (data card)
-├── models/                # trained weights NOT committed; models/README.md 
+├── models/                # trained weights NOT committed; models/README.md
 ├── results/               # demo_metrics.json/ — all committed, all small
 ├── docs/                  # proposal/, poster/, slides/, CONTRIBUTING.md, and this file's supporting docs
 └── .github/workflows/     # lint.yml — one CI example, easy to extend (see its comments)
 ```
+
+## Evaluation
+
+How to score a model (ROUGE-L, MMLU, IFEval, latency, Pareto, blind human evaluation): [`docs/evaluation.md`](docs/evaluation.md).
 
 ## Contributing
 
