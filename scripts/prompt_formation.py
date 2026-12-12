@@ -47,7 +47,7 @@ def wiki_prompt_formation(record):
 
 
 def xlsum_prompt_formation(record):
-    title, url, text = record["title"], record["url"], record["text"]
+    title, _, text = record["title"], record["url"], record["text"]
     title = re.sub(r" {2,}", " ", title)
     text = re.sub(r" {2,}", " ", text)
 
