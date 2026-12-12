@@ -42,7 +42,7 @@ If the SSH connection drops, reconnect and run `tmux attach -t kd`.
 
 ```bash
 python -m scripts.distillation check     # must print COMPATIBLE; writes results/distillation/compatibility.csv
-python -m scripts.distillation prepare   # fixed splits + teacher answers for ifeval; writes eval_split_indices.csv
+python -m scripts.distillation prepare   # fixed splits; writes eval_split_indices.csv
 ```
 
 ## 3. Measure speed before spending the budget (≈15 min)
