@@ -229,19 +229,17 @@ def _stratified(df, n, seed, column="subject"):
     return picked.sort_index()
 
 
-def prepare(cfg, skip_teacher=False):
+def prepare(cfg):
     """Build every split once and write them (plus their indices) to disk."""
     from scripts.data_prep import (
         clean_mmlu,
         clean_wiki,
         clean_xlsum,
-        load_ifeval,
         load_mmlu,
         load_wiki,
         load_xlsum,
     )
     from scripts.prompt_formation import (
-        ifeval_prompt_formation,
         mmlu_prompt_formation,
         wiki_prompt_formation,
         xlsum_prompt_formation,
@@ -355,18 +353,7 @@ def prepare(cfg, skip_teacher=False):
             True,
         ),
     ]
-    if data_cfg["use_ifeval"] and not skip_teacher:
-        ifeval = rows(
-            _sample(load_ifeval(), data_cfg["n_ifeval_train"] or 10**9, seed),
-            ifeval_prompt_formation,
-            None,
-            "ifeval",
-            "train",
-            "train",
-            False,
-        )
-        ifeval["reference"] = teacher_answers(cfg, ifeval["prompt"].tolist())
-        train_parts.append(ifeval)
+    # ifeval_ukr is never used for training: it is the IFEval evaluation set.
     train = pd.concat(train_parts, ignore_index=True).sample(frac=1.0, random_state=seed)
     train["reference"] = train["reference"].astype(str)
 
@@ -405,27 +392,6 @@ def _check_disjoint(train, *held_out):
     if eval_keys & train_keys:
         raise ValueError("Training rows share source indices with held-out rows")
     print("Overlap check passed: training data is disjoint from eval, sweep and demo splits.")
-
-
-def teacher_answers(cfg, prompts):
-    """Greedy teacher answers for prompts that have no gold answer (ifeval)."""
-    from scripts.kd_evaluation import chat_prompt, generate_all
-
-    spec = model_spec(cfg, "teacher")
-    tokenizer = load_tokenizer(spec)
-    teacher = load_model(cfg, spec)
-    texts = [chat_prompt(tokenizer, prompt) for prompt in prompts]
-    answers, _ = generate_all(
-        teacher,
-        tokenizer,
-        texts,
-        cfg["data"]["max_response_tokens"],
-        cfg["eval"]["batch_size"],
-        "Teacher answers (ifeval)",
-    )
-    del teacher
-    clear_memory()
-    return answers
 
 
 def load_splits(cfg):
@@ -924,7 +890,6 @@ def main(argv=None):
     parser.add_argument("--fraction", type=float, default=1.0)
     parser.add_argument("--max-steps", type=int, default=None)
     parser.add_argument("--no-save", action="store_true")
-    parser.add_argument("--skip-teacher", action="store_true", help="prepare: no ifeval answers")
     args = parser.parse_args(argv)
 
     try:
@@ -940,7 +905,7 @@ def main(argv=None):
     if args.command == "check":
         raise SystemExit(0 if check(cfg) else 1)
     if args.command == "prepare":
-        prepare(cfg, skip_teacher=args.skip_teacher)
+        prepare(cfg)
     elif args.command == "sweep":
         sweep(cfg, args.method)
     elif args.command == "train":

@@ -47,8 +47,7 @@ distillation:
     n_xlsum_train: 8000
     n_wiki_train: 8000
     n_mmlu_train: 1000        # from mmlu_ukr validation; never overlaps the test subset
-    use_ifeval: true          # ifeval prompts, answered once by the teacher (no gold answers)
-    n_ifeval_train: null      # null = all 541 prompts
+    # ifeval_ukr is not used for training: it is the IFEval evaluation set.
     n_xlsum_eval: 500         # XL-Sum test
     n_mmlu_eval: 2000         # MMLU test, stratified by subject
     n_mmlu_shots: 5           # demos from MMLU dev
