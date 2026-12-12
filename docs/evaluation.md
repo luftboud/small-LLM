@@ -1,0 +1,196 @@
+# Evaluating a model
+
+Every model in the project (baseline MamayLM-4B, quantized, pruned, distilled) is scored with
+one protocol, so the rows of `results/evaluation/metrics.csv` can be compared directly.
+Everything runs through `scripts/run_evaluation.py`; the building blocks live in
+`scripts/evaluation.py`, `scripts/ifeval/scoring.py` and `scripts/stats.py`.
+
+## What is measured
+
+| Metric (`--metrics`) | Data | Columns in `metrics.csv` | Per-example file |
+|---|---|---|---|
+| `xlsum` | 500 rows of XL-Sum `ukrainian/test` (seed 42) | `xlsum_rougeL` + 95% CI, `batched_tokens_per_s` | `xlsum_<name>.csv` |
+| `mmlu` | 2000 rows of `mmlu_ukr` test, 5-shot (demos from `dev`, seed 42) | `mmlu_acc` (exact answer), `mmlu_acc_parsed` (first digit) + CIs | `mmlu_<name>.csv` |
+| `ifeval` | all 541 prompts of `ifeval_ukr` | `ifeval_prompt_strict`, `ifeval_inst_strict` (+ `_loose`) + CIs | `ifeval_<name>.csv` |
+| `latency` | first 50 rows of the XL-Sum set, batch size 1 | `ttft_ms_median`, `ttft_ms_p90`, `decode_tokens_per_s_median`, `single_request_tokens_per_s`, `latency_peak_vram_mb` | `latency_<name>.csv` |
+
+Always written: `size_mb` (`model.get_memory_footprint()`), `peak_vram_mb` (GPU, generation
+metrics), `device`, `evaluated_at`, and `settings_<metric>` with the exact options used.
+
+- **ROUGE-L**: greedy summary (max 256 new tokens), Unicode word tokens, F-measure with
+  `alpha=0.5`, averaged over examples.
+- **MMLU**: greedy, max 8 new tokens. `mmlu_acc` counts only an exact `"2"`-style answer
+  (as in the quantization notebook); `mmlu_acc_parsed` takes the first digit of the answer.
+- **IFEval**: greedy, max 1024 new tokens; the official instruction checks decide pass/fail.
+  *Prompt-level* = share of prompts with every instruction followed; *instruction-level* =
+  share of all 834 instructions followed. Strict is the headline number. Ukrainian-specific
+  details: [`scripts/ifeval/README.md`](../scripts/ifeval/README.md).
+- **Latency**: per prompt, TTFT = wall time of `generate(max_new_tokens=1)` (prefill + first
+  token); then exactly 128 tokens are generated (EOS is blocked, so every model produces the
+  same length) and decode speed = 127 / (total − TTFT). Three warm-up prompts are not timed.
+  Compare latency only between runs on the same GPU.
+- **CIs**: 1000 bootstrap resamples of the examples, 95%.
+
+The row indices of every subset go to `eval_split_indices.csv`.
+
+## Setup
+
+Python 3.11+, from the project root:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+echo "HF_TOKEN=<your token>" > .env      # gated / private models; never commit .env
+hf download csebuetnlp/xlsum --repo-type dataset --revision refs/convert/parquet \
+  --include "ukrainian/**" --local-dir data/raw/xlsum
+```
+
+`mmlu_ukr` and `ifeval_ukr` are read from the Hugging Face Hub on first use. NLTK's
+`punkt_tab` is downloaded automatically the first time IFEval counts sentences.
+
+On a Mac, Gemma 3 generation hangs on the MPS backend: prefix commands with
+`EVAL_DEVICE=cpu`. Full runs are meant for a CUDA GPU.
+
+## One model, all metrics
+
+```bash
+python -m scripts.run_evaluation evaluate \
+  --model INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0 --name mamaylm-4b
+```
+
+`--model` is a Hugging Face id or a local folder with a saved checkpoint
+(`models/mamaylm-gemma3-4b-gptq-w4a16`, `models/gemma3-1b-kd-mamaylm`, ...). `--name` is the
+row label in `metrics.csv`; rerunning with the same name replaces that row. Gemma 3 VLM
+checkpoints such as MamayLM are loaded with `AutoModelForImageTextToText`, others with
+`AutoModelForCausalLM`, in `--dtype bfloat16` by default.
+
+Not timed on a GPU yet. IFEval (541 prompts, up to 1024 new tokens) is the slowest part;
+run the quick check below first and extrapolate.
+
+## One metric at a time
+
+`--metrics` takes any subset; the other columns of the model's existing row are kept.
+
+```bash
+python -m scripts.run_evaluation evaluate --model <path> --name <name> --metrics xlsum
+python -m scripts.run_evaluation evaluate --model <path> --name <name> --metrics mmlu
+python -m scripts.run_evaluation evaluate --model <path> --name <name> --metrics ifeval
+python -m scripts.run_evaluation evaluate --model <path> --name <name> --metrics latency
+python -m scripts.run_evaluation evaluate --model <path> --name <name> --metrics ifeval latency
+```
+
+## Several models in one go
+
+```bash
+python -m scripts.run_evaluation evaluate --models \
+  mamaylm-4b=INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0 \
+  gptq-w4a16=models/mamaylm-gemma3-4b-gptq-w4a16 \
+  hqq-w4a16=models/mamaylm-gemma3-4b-hqq-w4a16 \
+  gemma3-1b=google/gemma-3-1b-it \
+  kd=models/gemma3-1b-kd-mamaylm \
+  gkd=models/gemma3-1b-gkd-mamaylm
+```
+
+Models are loaded one at a time and freed before the next. Run long jobs in `tmux`.
+
+## From a notebook (model already in memory)
+
+For a model that was just quantized or pruned and is not saved to disk:
+
+```python
+from scripts.run_evaluation import evaluate_model
+
+row = evaluate_model(model, tokenizer, "hqq-w4a16")                       # all metrics
+row = evaluate_model(model, tokenizer, "hqq-w4a16", metrics=("ifeval",))  # one metric
+```
+
+Options are the same as on the command line, as keyword arguments (`n_xlsum=500`,
+`batch_size=8`, `ifeval_max_new_tokens=1024`, `out_dir=...`, ...).
+
+## Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--n-xlsum` / `--n-mmlu` | 500 / 2000 | subset sizes (keep the defaults for reported numbers) |
+| `--mmlu-shots` | 5 | in-context examples |
+| `--n-latency` | 50 | prompts for TTFT and single-request speed |
+| `--batch-size` | 8 | batched generation for XL-Sum, MMLU, IFEval; lower on out-of-memory |
+| `--xlsum-max-new-tokens` / `--mmlu-max-new-tokens` / `--ifeval-max-new-tokens` | 256 / 8 / 1024 | generation limits |
+| `--latency-new-tokens` | 128 | tokens generated per latency prompt |
+| `--n-bootstrap` | 1000 | bootstrap resamples for CIs |
+| `--exclude-ifeval` | — | CSV with an `index` column of ifeval_ukr rows to skip |
+| `--out-dir` (before the command) | `results/evaluation` | where every table goes |
+
+A quick check that everything runs, before a long job:
+
+```bash
+python -m scripts.run_evaluation --out-dir results/evaluation-smoke evaluate \
+  --model <path> --name smoke --n-xlsum 8 --n-mmlu 16 --n-latency 3 \
+  --xlsum-max-new-tokens 32 --ifeval-max-new-tokens 32
+```
+
+### IFEval and GPTQ calibration
+
+GPTQ calibration in the quantization notebook samples prompts from `ifeval_ukr` (prompts only,
+no answers). Pick one option and use it for **every** compared model:
+
+- calibrate with `prepare_calibration_data(..., include_ifeval=False)` and score all 541
+  prompts; or
+- save the calibration rows and skip them for every model:
+  ```python
+  calibration["ifeval"].index.to_frame(name="index").to_csv("results/evaluation/ifeval_calibration.csv", index=False)
+  ```
+  ```bash
+  python -m scripts.run_evaluation evaluate --models ... --exclude-ifeval results/evaluation/ifeval_calibration.csv
+  ```
+
+## After all models are scored
+
+### Pareto frontier
+
+```bash
+python -m scripts.run_evaluation pareto --x size_mb --y xlsum_rougeL
+python -m scripts.run_evaluation pareto --x size_mb --y ifeval_prompt_strict
+python -m scripts.run_evaluation pareto --x ttft_ms_median --y mmlu_acc
+python -m scripts.run_evaluation pareto --x single_request_tokens_per_s --y xlsum_rougeL --maximize-x
+```
+
+Each call writes `pareto_<y>_vs_<x>.png` (points with CIs, frontier as a staircase) and
+`pareto_<y>_vs_<x>.csv` with an `on_pareto_frontier` column. A model is on the frontier when
+no other model is at least as good on both axes and strictly better on one. In a notebook:
+`scripts.evaluation.plot_pareto(ax, df, x, y, y_ci=(low, high))`.
+
+### Blind human evaluation
+
+1. Build the anonymised table from the saved predictions (nothing is regenerated; all models
+   must have been scored on `xlsum` and `ifeval` with the same settings):
+   ```bash
+   python -m scripts.run_evaluation blind-export --names mamaylm-4b gptq-w4a16 kd --n-xlsum 30 --n-ifeval 20
+   ```
+   This writes `blind_eval.csv` (one row per prompt and answer; answers are labelled A, B,
+   C, ... in a new random order for every prompt) and `blind_eval_key.csv` (which letter is
+   which model). **Do not open the key before scoring.**
+2. Each rater copies `blind_eval.csv` (e.g. `blind_eval_rater1.csv`) and fills `fluency` and
+   `correctness` with 1–5 (optionally `comment`).
+   - *fluency*: natural, grammatical Ukrainian;
+   - *correctness*: does the answer do what the prompt asks (summary faithful to the article,
+     instructions followed).
+3. Aggregate:
+   ```bash
+   python -m scripts.run_evaluation blind-aggregate --scores blind_eval_rater1.csv blind_eval_rater2.csv
+   ```
+   Writes `human_eval.csv`: mean score per model and criterion with 95% CI and the number of
+   ratings. Raters' files are matched to the key by `item_id` and `letter`.
+
+## Output files (`results/evaluation/`)
+
+| File | Contents |
+|---|---|
+| `metrics.csv` | one row per model, every metric with CIs, size, VRAM, settings |
+| `eval_split_indices.csv` | source row indices of every evaluation subset |
+| `xlsum_<name>.csv` | article prompt, reference, generated summary, ROUGE-L |
+| `mmlu_<name>.csv` | subject, correct answer, model output, both scores |
+| `ifeval_<name>.csv` | prompt, response, instruction ids, pass/fail per instruction |
+| `latency_<name>.csv` | per prompt: prompt tokens, TTFT, total time, decode tokens/s |
+| `pareto_<y>_vs_<x>.png/.csv` | Pareto plot and frontier membership |
+| `blind_eval.csv`, `blind_eval_key.csv`, `human_eval.csv` | human evaluation |
