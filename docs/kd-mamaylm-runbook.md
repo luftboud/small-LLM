@@ -6,6 +6,8 @@ and can be overridden per run with `--set key=value`.
 
 ## 0. Before renting
 
+0. Push the branch from your machine, otherwise the clone below has nothing to check out:
+   `git push -u origin feature/mamay-kd`.
 1. Accept the Gemma licence for [`google/gemma-3-1b-it`](https://huggingface.co/google/gemma-3-1b-it) on Hugging Face (the model is gated).
 2. Create a Hugging Face token: *read* is enough for training; *write* is needed for `push`.
 3. Pick an image with PyTorch built for CUDA ≥ 12.8 (the RTX 5090 is Blackwell, `sm_120`).
@@ -21,12 +23,20 @@ git checkout feature/mamay-kd
 python3 -c "import sys; assert sys.version_info >= (3, 11), sys.version"   # see step 0.4
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-echo "HF_TOKEN=<token>" > .env                      # never commit .env
+echo "HF_TOKEN=<token>" > .env                      # put your real token instead of <token>; never commit .env
 python -c "import torch; print(torch.cuda.get_device_name(), torch.cuda.get_device_capability())"   # expect (12, 0)
 hf download csebuetnlp/xlsum --repo-type dataset --revision refs/convert/parquet \
   --include "ukrainian/**" --local-dir data/raw/xlsum
 tmux new -s kd                                      # long runs survive a dropped SSH session
 ```
+
+`tmux new` opens a fresh shell without the venv, so activate it again inside the session:
+
+```bash
+cd ~/small-LLM && source .venv/bin/activate
+```
+
+If the SSH connection drops, reconnect and run `tmux attach -t kd`.
 
 ## 2. Checks and data (≈30 min)
 
@@ -60,7 +70,8 @@ python -m scripts.distillation sweep --method kd
 python -m scripts.distillation sweep --method gkd
 ```
 
-Each sweep prints the exact `train` command for its best setting.
+Each sweep prints the exact `train` command for its best setting. Use those values in place of
+the `...` in step 6 (the full table is in `results/distillation/hparam_sweep.csv`).
 
 ## 6. Full training (≈12–16 h) and evaluation (≈2 h)
 
@@ -72,14 +83,33 @@ python -m scripts.distillation evaluate --models kd gkd
 
 ## 7. Save everything before destroying the instance
 
-1. Set `distillation.hub.repos.kd` / `.gkd` in `config/default.yaml` (e.g. `<user>/gemma3-1b-kd-mamaylm`), then:
+1. Upload the weights to the Hub (the token in `.env` needs *write* access). The repo names are
+   passed with `--set`, so nothing has to be edited on the instance:
    ```bash
-   python -m scripts.distillation push --method kd
-   python -m scripts.distillation push --method gkd
+   python -m scripts.distillation push --method kd  --set hub.repos.kd=<user>/gemma3-1b-kd-mamaylm
+   python -m scripts.distillation push --method gkd --set hub.repos.gkd=<user>/gemma3-1b-gkd-mamaylm
    ```
-   The repos are private by default (`distillation.hub.private`). Notebook 07 downloads the weights from them.
-2. Commit `results/distillation/*.csv` and the config change, push the branch.
-3. Execute `notebooks/07-distillation-mamaylm.ipynb` (it only reads the CSVs, plus a short demo).
+   The repos are private by default (`distillation.hub.private`).
+2. Copy the result tables to your own machine. Run this **on your machine**, from the project root;
+   host and port are shown on the instance page in vast.ai:
+   ```bash
+   scp -P <port> -r root@<host>:small-LLM/results/distillation results/
+   ```
+   (Pushing from the instance also works, but needs GitHub credentials there.)
+3. Check that the copy is complete (`ls results/distillation`), then destroy the instance.
+
+## 8. On your machine: tables, notebook, commit
+
+1. Put the same repo names into `distillation.hub.repos` in `config/default.yaml`, so the notebook
+   knows where to download the weights from.
+2. If the repos are private, add `HF_TOKEN=<token>` (read access is enough) to the local `.env`.
+3. Run the notebook. It only reads `results/distillation/*.csv`, except two cells that download
+   the weights into `models/` and run a short demo. On a Mac, Gemma 3 generation hangs on the
+   MPS backend, so start Jupyter with the CPU forced:
+   ```bash
+   KD_DEVICE=cpu jupyter notebook notebooks/07-distillation-mamaylm.ipynb
+   ```
+4. Commit the tables, the config change and the executed notebook, then push.
 
 ## Output tables (`results/distillation/`)
 
