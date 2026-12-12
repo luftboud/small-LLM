@@ -1,11 +1,17 @@
 import re
+import string
+import time
 import unicodedata
+from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import torch
 from ignite.metrics import RougeL
 from tqdm.auto import tqdm
 
 from scripts.prompt_formation import mmlu_prompt_formation
+from scripts.stats import bootstrap_ci
 
 
 class UnicodeWordTokenizer:
@@ -176,3 +182,246 @@ def evaluate_rouge_batch(
             progress.update(len(batch_indices))
 
     return {"rougeL": rouge_l.compute()["Rouge-L-F"]}
+
+
+def _synchronize(device):
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+
+
+def _timed_generate(model, inputs, pad_token_id, new_tokens):
+    _synchronize(model.device)
+    start = time.perf_counter()
+    outputs = model.generate(
+        **inputs,
+        max_new_tokens=new_tokens,
+        min_new_tokens=new_tokens,
+        do_sample=False,
+        num_beams=1,
+        use_cache=True,
+        pad_token_id=pad_token_id,
+        return_dict_in_generate=False,
+    )
+    _synchronize(model.device)
+    return time.perf_counter() - start, outputs.shape[1] - inputs["input_ids"].shape[1]
+
+
+@torch.inference_mode()
+def measure_latency(model, tokenizer, texts, new_tokens=128, warmup=3):
+    """Single-request latency, as a user of the model would see it.
+
+    `texts` are chat-formatted prompts (e.g. the "text" field of the first 50 rows of the
+    fixed XL-Sum evaluation set). For every prompt, batch size 1, greedy:
+
+    * TTFT: wall time of `generate(max_new_tokens=1)` = prefill + first token.
+    * decode speed: exactly `new_tokens` tokens are generated (`min_new_tokens` stops
+      an early EOS, so every model produces the same length), and
+      tokens/s = (new_tokens - 1) / (total time - TTFT).
+
+    Returns (summary dict, per-prompt DataFrame).
+    """
+    if not texts:
+        raise ValueError("No prompts for the latency measurement.")
+    if new_tokens < 2:
+        raise ValueError("new_tokens must be at least 2.")
+    model.eval()
+    pad_token_id = tokenizer.pad_token_id or tokenizer.eos_token_id
+    encoded = [
+        tokenizer(text, add_special_tokens=False, return_tensors="pt").to(model.device)
+        for text in texts
+    ]
+
+    for inputs in encoded[:warmup]:
+        _timed_generate(model, inputs, pad_token_id, 1)
+        _timed_generate(model, inputs, pad_token_id, new_tokens)
+
+    if model.device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(model.device)
+
+    rows = []
+    for index, inputs in enumerate(encoded):
+        ttft, _ = _timed_generate(model, inputs, pad_token_id, 1)
+        total, generated = _timed_generate(model, inputs, pad_token_id, new_tokens)
+        rows.append(
+            {
+                "prompt_index": index,
+                "prompt_tokens": inputs["input_ids"].shape[1],
+                "generated_tokens": generated,
+                "ttft_ms": ttft * 1000,
+                "total_ms": total * 1000,
+                "decode_tokens_per_s": (generated - 1) / max(total - ttft, 1e-9),
+            }
+        )
+    per_prompt = pd.DataFrame(rows)
+
+    summary = {
+        "latency_n_prompts": len(per_prompt),
+        "latency_new_tokens": new_tokens,
+        "ttft_ms_median": float(per_prompt["ttft_ms"].median()),
+        "ttft_ms_p90": float(per_prompt["ttft_ms"].quantile(0.9)),
+        "decode_tokens_per_s_median": float(per_prompt["decode_tokens_per_s"].median()),
+        "single_request_tokens_per_s": float(
+            per_prompt["generated_tokens"].sum() / (per_prompt["total_ms"].sum() / 1000)
+        ),
+    }
+    if model.device.type == "cuda":
+        summary["latency_peak_vram_mb"] = torch.cuda.max_memory_allocated(model.device) / 2**20
+    return summary, per_prompt
+
+
+def export_blind_eval(
+    items,
+    responses,
+    items_path,
+    key_path,
+    criteria=("fluency", "correctness"),
+    seed=0,
+):
+    """Write an anonymised table for blind human evaluation, and its key separately.
+
+    `items` is a list of dicts with at least "source" and "prompt" (an optional
+    "reference" is copied too); `responses` maps model name -> list of responses
+    aligned with `items`. For every item the models get letters A, B, C, ... in a new
+    random order, and the rows are sorted by item and letter, so neither the order nor
+    the letter says which model wrote the answer. Raters fill the empty criterion
+    columns (1-5) in `items_path`; `key_path` maps (item_id, letter) to the model and
+    must not be shown to them.
+    """
+    models = list(responses)
+    if not models:
+        raise ValueError("No model responses to export.")
+    for model_name in models:
+        if len(responses[model_name]) != len(items):
+            raise ValueError(
+                f"{model_name}: {len(responses[model_name])} responses for {len(items)} items."
+            )
+    if len(models) > 26:
+        raise ValueError("At most 26 models fit into the letters A-Z.")
+
+    rng = np.random.default_rng(seed)
+    item_order = rng.permutation(len(items))
+    blind_rows, key_rows = [], []
+    for item_number, item_index in enumerate(item_order, start=1):
+        item = items[item_index]
+        item_id = f"item_{item_number:03d}"
+        for letter_index, model_index in enumerate(rng.permutation(len(models))):
+            letter = string.ascii_uppercase[letter_index]
+            model_name = models[model_index]
+            blind_rows.append(
+                {
+                    "item_id": item_id,
+                    "source": item["source"],
+                    "prompt": item["prompt"],
+                    "reference": item.get("reference", ""),
+                    "letter": letter,
+                    "response": responses[model_name][item_index],
+                    **{criterion: "" for criterion in criteria},
+                    "comment": "",
+                }
+            )
+            key_rows.append(
+                {
+                    "item_id": item_id,
+                    "letter": letter,
+                    "model": model_name,
+                    "item_index": int(item_index),
+                }
+            )
+
+    blind, key = pd.DataFrame(blind_rows), pd.DataFrame(key_rows)
+    for path, frame in ((items_path, blind), (key_path, key)):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        frame.to_csv(path, index=False)
+    return blind, key
+
+
+def aggregate_blind_eval(
+    scored, key, criteria=("fluency", "correctness"), n_bootstrap=1000, seed=0
+):
+    """Mean score per model and criterion with 95% bootstrap CIs.
+
+    `scored` is the filled-in table from `export_blind_eval` (several raters can be
+    concatenated, e.g. with a "rater" column); `key` is its key file.
+    """
+    merged = scored.merge(key[["item_id", "letter", "model"]], on=["item_id", "letter"])
+    if len(merged) != len(scored):
+        raise ValueError("Some scored rows do not match the key (item_id, letter).")
+    rows = []
+    for model_name, group in merged.groupby("model", sort=True):
+        row = {"model": model_name}
+        for criterion in criteria:
+            values = pd.to_numeric(group[criterion], errors="coerce").dropna()
+            low, high = bootstrap_ci(values, n_bootstrap, seed)
+            row[f"{criterion}_mean"] = float(values.mean()) if len(values) else float("nan")
+            row[f"{criterion}_ci_low"] = low
+            row[f"{criterion}_ci_high"] = high
+            row[f"{criterion}_n"] = len(values)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def pareto_frontier(df, x, y, minimize_x=True):
+    """Boolean mask of the models no other model beats on both axes.
+
+    `y` is quality (higher is better). `x` is a cost to minimise (size, VRAM, TTFT) or,
+    with minimize_x=False, a benefit to maximise (tokens/s). A model is dominated when
+    another one is at least as good on both axes and strictly better on one.
+    """
+    xs = df[x].to_numpy(dtype=float)
+    ys = df[y].to_numpy(dtype=float)
+    if not minimize_x:
+        xs = -xs
+    on_frontier = np.ones(len(df), dtype=bool)
+    for i in range(len(df)):
+        no_worse = (xs <= xs[i]) & (ys >= ys[i])
+        better = (xs < xs[i]) | (ys > ys[i])
+        if np.any(no_worse & better):
+            on_frontier[i] = False
+    return pd.Series(on_frontier, index=df.index, name="on_pareto_frontier")
+
+
+def plot_pareto(
+    ax,
+    df,
+    x,
+    y,
+    label="model",
+    minimize_x=True,
+    y_ci=None,
+    xlabel=None,
+    ylabel=None,
+):
+    """Scatter of all models with the Pareto frontier drawn as a staircase.
+
+    `y_ci` is an optional (low, high) pair of column names for error bars. The
+    staircase is the edge of the region the frontier models dominate.
+    """
+    mask = pareto_frontier(df, x, y, minimize_x)
+    if y_ci is not None:
+        low, high = y_ci
+        yerr = np.vstack([df[y] - df[low], df[high] - df[y]])
+        ax.errorbar(df[x], df[y], yerr=yerr, fmt="none", ecolor="0.6", capsize=3, zorder=1)
+    ax.scatter(df.loc[~mask, x], df.loc[~mask, y], color="0.55", zorder=2, label="dominated")
+    ax.scatter(df.loc[mask, x], df.loc[mask, y], color="C3", zorder=3, label="Pareto frontier")
+
+    frontier = df.loc[mask].sort_values(x)
+    ax.step(
+        frontier[x],
+        frontier[y],
+        where="post" if minimize_x else "pre",
+        color="C3",
+        linewidth=1.5,
+        zorder=2,
+    )
+    for _, row in df.iterrows():
+        ax.annotate(
+            str(row[label]),
+            (row[x], row[y]),
+            textcoords="offset points",
+            xytext=(5, 5),
+            fontsize=8,
+        )
+    ax.set_xlabel(xlabel or x)
+    ax.set_ylabel(ylabel or y)
+    ax.legend(loc="best", fontsize=8)
+    return mask
