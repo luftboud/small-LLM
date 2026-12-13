@@ -86,7 +86,7 @@ def prepare_prompt_dataset(tokenizer, records, calibration=False):
         "mmlu": mmlu_prompt_formation,
         "ifeval": ifeval_prompt_formation,
         "xlsum": xlsum_prompt_formation,
-        "wiki": wiki_prompt_formation
+        "wiki": wiki_prompt_formation,
     }
 
     all_records, evaluation_datasets = [], {}
@@ -101,7 +101,7 @@ def prepare_prompt_dataset(tokenizer, records, calibration=False):
             example = {
                 "name": name,
                 "name_idx": str(name_idx),
-                "text": prompt_chat_formation(tokenizer, prompt)
+                "text": prompt_chat_formation(tokenizer, prompt),
             }
 
             if not calibration:
