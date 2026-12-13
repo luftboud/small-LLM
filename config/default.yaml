@@ -18,3 +18,73 @@ demo:
   quantization:
     base: models/gemma-baseline
     compressed: models/gemma-hqq-xlsum
+
+# Knowledge distillation MamayLM-4B -> gemma-3-1b-it (scripts/distillation.py).
+# Stage 2 reuses everything below with `student` pointed at the pruned MamayLM.
+distillation:
+  seed: 42
+  dtype: bfloat16
+  attn_implementation: sdpa
+  teacher:
+    id: INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0
+    revision: d412311be458242624cf1206c0679fa2fd0defdb
+  student:
+    id: google/gemma-3-1b-it
+    revision: null
+  paths:
+    data_dir: data/processed/distillation
+    results_dir: results/distillation
+    output_dirs:
+      kd: models/gemma3-1b-kd-mamaylm
+      gkd: models/gemma3-1b-gkd-mamaylm
+  hub:
+    # Fill in before `push`; the notebook downloads from here when the local dir is missing.
+    repos:
+      kd: null
+      gkd: null
+    private: true
+  data:
+    n_xlsum_train: 8000
+    n_wiki_train: 8000
+    n_mmlu_train: 1000        # from mmlu_ukr validation; never overlaps the test subset
+    # ifeval_ukr is not used for training: it is the IFEval evaluation set.
+    n_xlsum_eval: 500         # XL-Sum test
+    n_mmlu_eval: 2000         # MMLU test, stratified by subject
+    n_mmlu_shots: 5           # demos from MMLU dev
+    n_sweep_xlsum: 100        # XL-Sum validation, for the hyperparameter sweep only
+    n_sweep_mmlu: 200         # held-out MMLU validation, for the sweep only
+    max_prompt_tokens: 1024
+    max_response_tokens: 256
+  train:
+    epochs: 1
+    batch_size: 2
+    grad_accum: 8
+    learning_rate: 2.0e-5
+    warmup_ratio: 0.03
+    lr_scheduler: cosine
+    weight_decay: 0.0
+    optim: adamw_torch_fused  # adamw_8bit (bitsandbytes) if memory is tight
+    gradient_checkpointing: true
+    logging_steps: 10
+    chunk_size: 256           # tokens per chunk of the 262k-vocab loss
+  kd:
+    alpha: 0.5                # weight of CE on gold; (1 - alpha) goes to KL(teacher || student)
+    temperature: 2.0
+  gkd:
+    lmbda: 0.5                # share of on-policy (student-generated) batches
+    beta: 0.5                 # generalized JSD interpolation
+    temperature: 0.9          # sampling temperature for on-policy generation
+    max_new_tokens: 128
+  sweep:
+    fraction: 0.1
+    kd:
+      learning_rate: [1.0e-5, 3.0e-5]
+      temperature: [1.0, 2.0]
+    gkd:
+      learning_rate: [1.0e-5, 3.0e-5]
+      beta: [0.1, 0.5]
+  eval:
+    batch_size: 8
+    xlsum_max_new_tokens: 256
+    mmlu_max_new_tokens: 8
+    bootstrap_samples: 1000

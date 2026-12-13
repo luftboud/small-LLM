@@ -1,0 +1,2 @@
+teacher_vocab,student_vocab,teacher_tokenizer_len,student_tokenizer_len,token_id_mismatches,same_chat_template,same_sample_ids,teacher_eos,student_eos,env_torch,env_cuda,env_device,env_capability,env_gpu,compatible
+262208,262144,262145,262145,0,True,True,<eos>,<eos>,2.14.1+cu130,13.0,cuda:0,"(12, 0)",NVIDIA GeForce RTX 5090,True
