@@ -67,9 +67,6 @@ DEFAULTS = {
 }
 
 
-# ---------------------------------------------------------------- fixed evaluation sets
-
-
 def _sample(df, n):
     if n is None or n >= len(df):
         return df
@@ -94,9 +91,6 @@ def save_split_indices(sets, out_dir):
         for index in frame.index
     ]
     pd.DataFrame(rows).to_csv(Path(out_dir) / "eval_split_indices.csv", index=False)
-
-
-# ---------------------------------------------------------------- per-example scorers
 
 
 def _generate(model, tokenizer, texts, batch_size, max_new_tokens, desc):
@@ -192,9 +186,6 @@ def score_mmlu(model, tokenizer, mmlu, demos, batch_size, max_new_tokens, n_boot
         }
     )
     return summary, table
-
-
-# ---------------------------------------------------------------- one model, all metrics
 
 
 def upsert_row(path, row, key="model"):
@@ -327,9 +318,6 @@ def load_model(model_id, dtype="bfloat16"):
     return model, tokenizer
 
 
-# ---------------------------------------------------------------- comparison helpers
-
-
 def blind_export(names, out_dir=RESULTS_DIR, n_xlsum=30, n_ifeval=20, seed=SEED):
     """Anonymised table for raters, built from the saved predictions (no generation)."""
     out_dir = Path(out_dir)
@@ -395,9 +383,6 @@ def pareto(x, y, out_dir=RESULTS_DIR, minimize_x=True):
         out_dir / f"pareto_{y}_vs_{x}.csv", index=False
     )
     return frame.assign(on_pareto_frontier=mask)
-
-
-# ---------------------------------------------------------------- CLI
 
 
 def main(argv=None):
