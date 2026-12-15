@@ -23,12 +23,13 @@ PAGES = {
     "distillation": ("Knowledge Distillation", "cat-distill.png"),
     "pruning": ("Pruning", "cat-pruning.png"),
     "quantization": ("Quantization", "cat-quant.png"),
+    "pipeline": ("Compression Pipeline", "cat-pipeline.png")
 }
 MIME = {
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".png": "image/png",
-    ".svg": "image/svg+xml",
+    ".svg": "image/svg+xml"
 }
 _BODY_LIMIT = 100_000
 
@@ -73,7 +74,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, _failure("The request was not valid JSON."))
             return
         pair = payload.get("pair")
-        if pair not in ("bert", "qwen", "pruning", "quantization"):
+        if pair not in PAGES:
             self._json(400, _failure("Choose a model."))
             return
         text = payload.get("text") or ""
