@@ -42,17 +42,16 @@ import yaml
 from datasets import Dataset
 from torch.utils.checkpoint import checkpoint
 from transformers import (
-    AttentionInterface,
-    AttentionMaskInterface,
     AutoConfig,
     AutoModelForCausalLM,
     AutoModelForImageTextToText,
     AutoTokenizer,
-    Gemma3ForConditionalGeneration,
     Trainer,
     TrainingArguments,
     set_seed,
 )
+
+from scripts.prunable_gemma3 import PrunableGemma3, register_mapped_gqa
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.yaml"
@@ -152,45 +151,6 @@ def ensure_local_model(local_dir, repo_id=None):
     return local_dir
 
 
-def mapped_gqa(module, query, key, value, attention_mask, **kwargs):
-    # Keep the original KV heads in the cache and gather one per surviving query.
-    indices = module.query_to_kv.to(key.device)
-    return AttentionInterface()["sdpa"](
-        module,
-        query,
-        key.index_select(1, indices),
-        value.index_select(1, indices),
-        attention_mask,
-        **kwargs,
-    )
-
-
-class PrunableGemma3(Gemma3ForConditionalGeneration):
-    """Restore the narrowed projections and head mapping from 07-pruning.ipynb."""
-
-    def __init__(self, config):
-        super().__init__(config)
-        decoder = self.model.language_model
-        text_config = decoder.config
-        head_map = text_config.query_to_kv
-        width = len(head_map) * text_config.head_dim
-        text_config._attn_implementation = "mapped_gqa"
-
-        for layer in decoder.layers:
-            attention = layer.self_attn
-            attention.q_proj = nn.Linear(
-                text_config.hidden_size, width, bias=text_config.attention_bias
-            )
-            attention.o_proj = nn.Linear(
-                width, text_config.hidden_size, bias=text_config.attention_bias
-            )
-            attention.num_key_value_groups = 1
-            attention.register_buffer(
-                "query_to_kv",
-                torch.tensor(head_map, dtype=torch.long, device=attention.q_proj.weight.device),
-            )
-
-
 def load_tokenizer(spec):
     tokenizer = AutoTokenizer.from_pretrained(spec["id"], revision=spec["revision"])
     if tokenizer.pad_token is None:
@@ -205,8 +165,7 @@ def load_model(cfg, spec, dtype=None, trainable=False):
         and getattr(config.get_text_config(), "query_to_kv", None) is not None
     )
     if mapped_queries:
-        AttentionInterface.register("mapped_gqa", mapped_gqa)
-        AttentionMaskInterface.register("mapped_gqa", AttentionMaskInterface()["sdpa"])
+        register_mapped_gqa()
         loader = PrunableGemma3
     elif any("ConditionalGeneration" in arch for arch in (config.architectures or [])):
         loader = AutoModelForImageTextToText
