@@ -20,7 +20,7 @@ To score a model already loaded in Python, use [`evaluate_ifeval`](scoring.py) a
 import pandas as pd
 
 from scripts.data_prep import load_ifeval
-from scripts.ifeval.scoring import evaluate_ifeval
+from ifeval.scoring import evaluate_ifeval
 
 excluded = pd.read_csv("results/evaluation/ifeval_calibration.csv")["index"].tolist()
 summary, per_prompt = evaluate_ifeval(

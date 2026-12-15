@@ -3,7 +3,6 @@ from pathlib import Path
 
 import torch
 from accelerate import init_empty_weights
-from hqq.core.quantize import HQQLinear
 from transformers import AutoConfig, Gemma3ForConditionalGeneration, GenerationConfig
 
 
@@ -51,6 +50,8 @@ def load_baseline_model(model_id, revision, dtype=torch.bfloat16, device_map={""
 
 
 def save_hqq_checkpoint(model, tokenizer, save_dir):
+    from hqq.core.quantize import HQQLinear
+
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
 
@@ -71,6 +72,8 @@ def save_hqq_checkpoint(model, tokenizer, save_dir):
 
 
 def load_hqq_checkpoint(save_dir, device="cuda:0", dtype=torch.bfloat16):
+    from hqq.core.quantize import HQQLinear
+
     save_dir = Path(save_dir)
     checkpoint = torch.load(save_dir / "hqq_weights.pt", map_location="cpu", weights_only=True)
 

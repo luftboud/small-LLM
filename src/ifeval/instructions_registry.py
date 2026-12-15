@@ -1,6 +1,6 @@
 # Vendored from EleutherAI lm-evaluation-harness 0.4.13,
 # lm_eval/tasks/ifeval/instructions_registry.py. Changes: import path only.
-# See scripts/ifeval/README.md.
+# See src/ifeval/README.md.
 # Copyright 2023 The Google Research Authors.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,7 +17,7 @@
 
 """Registry of all instructions."""
 
-from scripts.ifeval import instructions
+from . import instructions
 
 _KEYWORD = "keywords:"
 

@@ -21,8 +21,8 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from model_origin.blind_eval import BlindEvaluation  # noqa: E402
-from model_origin.demo import client_boot, run_pair  # noqa: E402
+from small_llm.blind_eval import BlindEvaluation  # noqa: E402
+from small_llm.demo import client_boot, run_pair  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 STATIC = Path(__file__).resolve().parent / "static"

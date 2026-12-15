@@ -30,6 +30,7 @@ import torch
 from ignite.metrics import RougeL
 from tqdm.auto import tqdm
 
+from ifeval.scoring import evaluate_ifeval
 from scripts.data_prep import clean_xlsum, load_ifeval, load_mmlu, load_xlsum
 from scripts.evaluation import (
     UnicodeWordTokenizer,
@@ -42,7 +43,6 @@ from scripts.evaluation import (
     measure_latency,
     plot_pareto,
 )
-from scripts.ifeval.scoring import evaluate_ifeval
 from scripts.prompt_formation import (
     mmlu_prompt_formation,
     prompt_chat_formation,

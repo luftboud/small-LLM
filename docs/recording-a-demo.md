@@ -1,21 +1,16 @@
-# Recording a demo GIF for README.md
+# Recording the web demo
 
-The root README has a spot for a demo GIF/screenshot of the Streamlit app, right after
-the title. A short recording is worth more than a paragraph of description — a reader
-can tell what your project does in about five seconds instead of reading through the
-whole README first.
+Install the runtime environment and prepare the checkpoint pair you want to show. The [app guide](../app/README.md) lists the local paths and the extra package required for the quantization tab.
 
-## Quick option: a static screenshot
+From the repository root, start the server and open [localhost:8000](http://127.0.0.1:8000).
 
-Run `streamlit run app/streamlit_app.py`, open it in a browser, take a screenshot, save it as
-`results/demo/demo.png`, and reference it from the README:
-
-```markdown
-![Demo](results/demo/demo.png)
+```bash
+source .venv/bin/activate
+python app/server.py
 ```
 
-Good enough for most submissions, and much less effort than a recording.
+Open a method tab, submit a prompt, and capture the comparison. To embed a screenshot in the root README, save it to `results/demo/demo.png` and add the image reference after saving the file.
 
-## A recorded GIF
-
-You can use some tool to record your demo as GIF and put into readme.
+```markdown
+![Zero Cycles model comparison](results/demo/demo.png)
+```

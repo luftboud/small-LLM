@@ -1,6 +1,6 @@
 # Vendored from EleutherAI lm-evaluation-harness 0.4.13,
 # lm_eval/tasks/ifeval/instructions.py. Changes: import path only.
-# See scripts/ifeval/README.md.
+# See src/ifeval/README.md.
 # Copyright 2023 The Google Research Authors.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -38,7 +38,7 @@ from collections.abc import Sequence
 
 import langdetect
 
-from scripts.ifeval import instructions_util
+from . import instructions_util
 
 logger = logging.getLogger(__name__)
 

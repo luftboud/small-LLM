@@ -5,7 +5,7 @@ cards, and a prompt screen.
 
 ## Running the demo
 
-[The server](server.py) imports `model_origin.demo`. The module is missing from the current checkout, so the server currently fails at startup. With the module present and the dependencies installed, run from the repository root and open [localhost:8000](http://127.0.0.1:8000).
+[The server](server.py) uses the inference helpers in [`src/small_llm/demo.py`](../src/small_llm/demo.py). Install the [runtime environment](../README.md#quick-start), then run from the repository root and open [localhost:8000](http://127.0.0.1:8000).
 
 ```bash
 source .venv/bin/activate
@@ -15,6 +15,8 @@ python app/server.py
 ## Checkpoints
 
 Paths are relative to the repository root and come from the `demo` section of [`config/default.yaml`](../config/default.yaml).
+
+The site serves pages and stored metrics before weights are installed. To generate answers for a tab, provide both local checkpoints listed below. The quantization tab also requires `hqq` in the server environment and uses the Gemma 270M notebook's `qmodel.pt` export.
 
 | Tab | Baseline directory | Compressed directory | Notebook that saves the checkpoints |
 | --- | --- | --- | --- |

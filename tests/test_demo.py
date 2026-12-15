@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from app.server import Handler
-from model_origin.demo import (
+from small_llm.demo import (
     classification_label,
     client_boot,
     gemma_prompt,
@@ -130,7 +130,7 @@ def test_method_pages_and_model_tabs():
 def test_model_api_routes_to_configured_models(monkeypatch):
     from io import BytesIO
 
-    from model_origin import demo
+    from small_llm import demo
 
     config = load_demo_config()
     monkeypatch.setattr(demo, "weights_present", lambda path: True)
@@ -161,7 +161,7 @@ def test_model_api_routes_to_configured_models(monkeypatch):
 def test_missing_weights_are_a_message(tmp_path):
     from dataclasses import replace
 
-    from model_origin.demo import ModelPaths
+    from small_llm.demo import ModelPaths
 
     config = load_demo_config()
     for method in ("pruning", "quantization", "distillation", "pipeline"):

@@ -1,6 +1,5 @@
-# All the numbers and paths a run needs, in one place — nothing below should be
-# hardcoded in src/. Override any key from the CLI, e.g.:
-#   python -m model_origin train --override model.random_forest.n_estimators=300
+# Checkpoint paths and settings for the web demo and distillation runs.
+# Override a distillation setting with --set, such as --set train.batch_size=1.
 
 blind_evaluation:
   predictions_dir: results/evaluation

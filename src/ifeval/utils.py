@@ -1,10 +1,10 @@
 # Vendored from EleutherAI lm-evaluation-harness 0.4.13,
 # lm_eval/tasks/ifeval/utils.py. Changes: import path only.
-# See scripts/ifeval/README.md.
+# See src/ifeval/README.md.
 import dataclasses
 from typing import Dict, Optional, Union
 
-from scripts.ifeval import instructions_registry
+from . import instructions_registry
 
 
 @dataclasses.dataclass

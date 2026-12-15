@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.server import Handler
-from model_origin.blind_eval import FIELDS, BlindEvaluation
+from small_llm.blind_eval import FIELDS, BlindEvaluation
 from scripts.blind_data import prediction_pool
 
 

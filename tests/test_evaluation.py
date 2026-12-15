@@ -6,6 +6,7 @@ import pytest
 import torch
 from transformers import BatchEncoding, LlamaConfig, LlamaForCausalLM
 
+from ifeval.scoring import follows, score_responses, summarize
 from scripts.evaluation import (
     aggregate_blind_eval,
     blind_eval_agreement,
@@ -15,7 +16,6 @@ from scripts.evaluation import (
     measure_latency,
     pareto_frontier,
 )
-from scripts.ifeval.scoring import follows, score_responses, summarize
 from scripts.stats import bootstrap_ci, bootstrap_ratio_ci
 
 THREE_PARAGRAPHS = (

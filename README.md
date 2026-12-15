@@ -49,16 +49,16 @@ Install with `pip` if you are working from the requirements files or the lockfil
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -e . -r requirements.txt
 ```
 
-For the full development environment with `pip`, install both files in the same command with `python -m pip install -r requirements.txt -r requirements-dev.txt`.
+For the full development environment with `pip`, install both files in the same command with `python -m pip install -e . -r requirements.txt -r requirements-dev.txt`.
 
 When changing dependencies, update `pyproject.toml` and the corresponding requirements file, then run `uv lock` and commit the regenerated `uv.lock`.
 
 The evaluation and distillation scripts import `ignite.metrics` from the `pytorch-ignite` distribution pinned in `requirements.txt`. If an existing environment raises `ModuleNotFoundError: No module named 'ignite.metrics'`, use a fresh environment with those requirements.
 
-Set `HF_TOKEN` in a local `.env` if your checkpoint requires Hugging Face authentication. Download the Ukrainian XL-Sum Parquet files and run a small baseline evaluation into a separate output directory.
+For gated or private checkpoints, run `hf auth login` or export `HF_TOKEN` in the shell that runs evaluation. Download the Ukrainian XL-Sum Parquet files and run a small baseline evaluation into a separate output directory. The CLI also loads MMLU-ukr and IFEval-ukr from Hugging Face when it builds the evaluation splits.
 
 ```bash
 hf download csebuetnlp/xlsum --repo-type dataset --revision refs/convert/parquet \
@@ -69,13 +69,15 @@ python -m scripts.run_evaluation --out-dir results/evaluation-smoke evaluate \
   --metrics xlsum --n-xlsum 8 --xlsum-max-new-tokens 32
 ```
 
-See the [notebook index](notebooks/README.md) for training, compression, and evaluation, and the [checkpoint map](models/README.md) for model paths. The [local web demo](app/README.md) uses earlier BERT, Qwen, and Gemma 270M experiments.
+See the [notebook index](notebooks/README.md) for training dependencies and local checkpoint prerequisites, and the [checkpoint map](models/README.md) for model paths. The [local web demo](app/README.md) uses earlier BERT, Qwen, and Gemma 270M experiments.
 
 ## Repository structure
 
 | Path | Contents |
 | --- | --- |
 | [`notebooks/`](notebooks/README.md) | Data exploration, compression experiments, and evaluation |
+| [`src/ifeval/`](src/ifeval/) | Ukrainian IFEval scoring and instruction checks |
+| [`src/small_llm/`](src/small_llm/) | Inference helpers used by the web demo |
 | [`scripts/`](scripts/) | Distillation, shared data preparation, evaluation, and blind human scoring |
 | [`config/default.yaml`](config/default.yaml) | Distillation settings and web demo checkpoint paths |
 | [`data/`](data/README.md) | Dataset sources, splits, and local download instructions |

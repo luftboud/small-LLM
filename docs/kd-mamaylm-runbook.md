@@ -6,8 +6,7 @@ and can be overridden per run with `--set key=value`.
 
 ## 0. Before renting
 
-0. Push the branch from your machine, otherwise the clone below has nothing to check out:
-   `git push -u origin feature/mamay-kd`.
+0. Check out the revision you want to run. If it is on a feature branch, make sure that branch is available on the remote before renting the instance.
 1. Accept the Gemma licence for [`google/gemma-3-1b-it`](https://huggingface.co/google/gemma-3-1b-it) on Hugging Face (the model is gated).
 2. Create a Hugging Face token: *read* is enough for training; *write* is needed for `push`.
 3. Pick an image with PyTorch built for CUDA ≥ 12.8 (the RTX 5090 is Blackwell, `sm_120`).
@@ -17,10 +16,9 @@ and can be overridden per run with `--set key=value`.
 
 ```bash
 git clone https://github.com/luftboud/small-LLM.git && cd small-LLM
-git checkout feature/mamay-kd
 python3 -m venv .venv && source .venv/bin/activate
-python -m pip install -r requirements.txt -r requirements-dev.txt
-echo "HF_TOKEN=<token>" > .env                      # put your real token instead of <token>; never commit .env
+python -m pip install -e . -r requirements.txt -r requirements-dev.txt
+hf auth login
 python -c "import torch; print(torch.cuda.get_device_name(), torch.cuda.get_device_capability())"   # expect (12, 0)
 hf download csebuetnlp/xlsum --repo-type dataset --revision refs/convert/parquet \
   --include "ukrainian/**" --local-dir data/raw/xlsum
@@ -82,7 +80,7 @@ python -m scripts.distillation evaluate --models kd gkd
 
 ## 7. Save everything before destroying the instance
 
-1. Upload the weights to the Hub (the token in `.env` needs *write* access). The repo names are
+1. To upload the weights to the Hub, authenticate with a token that has write access. The repo names are
    passed with `--set`, so nothing has to be edited on the instance:
    ```bash
    python -m scripts.distillation push --method kd  --set hub.repos.kd=<user>/gemma3-1b-kd-mamaylm
@@ -124,5 +122,4 @@ python -m scripts.distillation evaluate --models kd gkd
 
 ## Stage 2: pruned MamayLM as the student
 
-Same commands with `--set student.id=<path or hub id of the pruned model>` and new `paths.output_dirs`.
-The teacher, splits and evaluation stay the same, so the rows in `metrics.csv` remain comparable.
+Use the [pruned-student distillation notebook](../notebooks/10-distillation-pruned-mamaylm.ipynb) for the logit KD stage. It configures the pruned student checkpoint and separate data, results, and output directories. Ensure the checkpoint output directory has enough free space for the model shards.

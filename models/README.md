@@ -16,7 +16,7 @@ The repository tracks evaluation artifacts and model documentation. Keep weights
 | `kd` | `models/gemma3-1b-kd-mamaylm` | `python -m scripts.distillation train --method kd` after data preparation. |
 | `gkd` | `models/gemma3-1b-gkd-mamaylm` | `python -m scripts.distillation train --method gkd` after data preparation. |
 
-The HQQ checkpoint uses `hqq_weights.pt` and the loader in [`scripts/model_utils.py`](../scripts/model_utils.py). Pruned checkpoints use [`PrunableGemma3`](../scripts/prunable_gemma3.py) and mapped attention where required. Use the checkpoint-specific loading cells in the [evaluation notebook](../notebooks/10-evaluation.ipynb) and the [pipeline notebooks](../notebooks/README.md#mamaylm-experiments).
+The MamayLM HQQ checkpoint uses `hqq_weights.pt` and the loader in [`scripts/model_utils.py`](../scripts/model_utils.py). That loader requires `hqq` in the evaluation environment. Pruned checkpoints use [`PrunableGemma3`](../scripts/prunable_gemma3.py) and mapped attention where required. Use the checkpoint-specific loading cells in the [evaluation notebook](../notebooks/10-evaluation.ipynb) and the [pipeline notebooks](../notebooks/README.md#mamaylm-experiments).
 
 For the Gemma-3-1B-IT distillation runs, configure `distillation.hub.repos.kd` and `distillation.hub.repos.gkd` in [`config/default.yaml`](../config/default.yaml) if you want the notebook to fetch those checkpoints from the Hub. See the [distillation runbook](../docs/kd-mamaylm-runbook.md) for training and publishing.
 

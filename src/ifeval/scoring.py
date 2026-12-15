@@ -25,9 +25,10 @@ import pandas as pd
 from tqdm import tqdm
 
 from scripts.evaluation import _generate_batch, _prepare_batches
-from scripts.ifeval.instructions_registry import INSTRUCTION_DICT
 from scripts.prompt_formation import ifeval_prompt_formation, prompt_chat_formation
 from scripts.stats import bootstrap_ci, bootstrap_ratio_ci
+
+from .instructions_registry import INSTRUCTION_DICT
 
 _ASKS_ENGLISH = re.compile(r"англійськ", re.IGNORECASE)
 _CASE_ONLY = {

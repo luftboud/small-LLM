@@ -1,7 +1,7 @@
 # Vendored from EleutherAI lm-evaluation-harness 0.4.13,
 # lm_eval/tasks/ifeval/instructions_util.py. Changes: punkt_tab is downloaded on the
 # first sentence count instead of at import time.
-# See scripts/ifeval/README.md.
+# See src/ifeval/README.md.
 # Copyright 2023 The Google Research Authors.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");

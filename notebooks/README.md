@@ -1,8 +1,17 @@
 # Experiment notebooks
 
-Install the runtime and `dev` groups using `uv sync --locked`, or install `requirements.txt` and `requirements-dev.txt` together with `pip`. See the [quick start](../README.md#quick-start) and prepare the [datasets](../data/README.md).
+Install the runtime and `dev` groups using `uv sync --locked`, or run `python -m pip install -e . -r requirements.txt -r requirements-dev.txt` from the repository root. See the [quick start](../README.md#quick-start) and prepare the [datasets](../data/README.md).
 
 From the repository root, activate `.venv` and run `jupyter notebook notebooks/`. Use the kernel from that environment. Quantization notebooks have setup cells for packages specific to their checkpoint format or GPU, such as HQQ, LLM Compressor, and bitsandbytes.
+
+If you created `.venv` with `uv` and the selected notebook runs `%pip install`, install `pip` into that environment first with `uv pip install --python .venv/bin/python pip`. Use a separate GPU environment for notebooks whose setup cells upgrade pinned packages.
+
+### Evaluation prerequisites
+
+- Notebooks `07-baseline-evaluation`, `08-model-evaluation`, and `10-evaluation` use local checkpoints under `models/`. Use the [checkpoint map](../models/README.md) to download or build the variants you plan to score. These notebooks include cells configured for CUDA.
+- Install `hqq` in the notebook kernel for HQQ loading or compression, and `compressed-tensors` for GPTQ checkpoint loading. The setup cells in `07-baseline-evaluation` and `08-model-evaluation` are commented examples. The baseline requires only the shared runtime environment.
+- In `07-distillation-mamaylm`, the committed CSVs are sufficient for the results tables. The checkpoint download and generation cells need local KD/GKD checkpoints or both Hub IDs configured under `distillation.hub.repos` in [`config/default.yaml`](../config/default.yaml). Skip those cells to review the tables alone.
+- Run the [batch IFEval script](../run_ifeval.sh) with `bash run_ifeval.sh` from the repository root after setting up the checkpoints, CUDA environment, and `python3` notebook kernel. It runs notebooks in place and writes result tables under `results/evaluation/`. Check `logs/ifeval_*.log` for individual failures.
 
 ## MamayLM experiments
 
