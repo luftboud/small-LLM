@@ -1,169 +1,108 @@
-# Quantization, Pruning, Knowledge Distillation of Ukrainian LLM
+# small-LLM · Compression of Ukrainian language models
 
-Term project for "Artificial Intelligence" course, which explores quantization, pruning, and knowledge distillation to reduce the computational requirements of language models while preserving their performance on Ukrainian-language tasks.
-
-![lint](https://github.com/ucu-ai-course/project-template/actions/workflows/lint.yml/badge.svg)
-![license](https://img.shields.io/badge/license-MIT-blue.svg)
-
-## Comparison UI demo
-
-The project includes a local web demo for exploring model compression techniques. The interface provides a home page, method cards, and a prompt screen for testing models. Knowledge distillation includes separate BERT and Qwen tabs, while pruning and quantization each have a Gemma tab. Users can enter a prompt to compare the outputs of the baseline and compressed models.
-
-Metrics results come from `results/demo_metrics.json` and remain fixed across prompts. Model weights are loaded from local directories specified in `config/default.yaml`, loaded after running notebook for each method:
-
-| Method | Model | Baseline directory | Compressed directory |
-|---|---|---|---|
-| Distillation | bert-base-uncased-SST-2 | `models/bert-base-sst2-teacher` | `models/tiny-bert-best` |
-| Distillation | Qwen | `models/qwen2-1.5b-teacher`| `models/gkd-qwen2-0.5b-xlsum` |
-| Pruning | gemma-3-270m-it | `models/gemma-baseline` | `models/best_pruned_model` |
-| Quantization | gemma-3-270m-it | `models/gemma-baseline` | `models/gemma-hqq-xlsum` |
-
-For more information, see the `app/README.md`.
-
-## Team
-
-| Name                 | GitHub                                   | Role                                |
-|----------------------|------------------------------------------|-------------------------------------|
-| Iia Maharyta         | [@luftboud](https://github.com/luftboud) | Knowledge Distillation,  UI         |
-| Vladyslav Danylyshyn | [@D-VLAD1](https://github.com/D-VLAD1)   | Pruning                             |
-| Oksana Moskviak      | [@okqsna](https://github.com/okqsna)     | Data Exploration, Quantization      |
-
-## Problem and motivation
-
-Modern large language models (LLMs) require substantial memory and computational resources due to their large number of parameters, making them difficult to run locally and deploy on resource-constrained devices. Model compression through quantization, distillation, and pruning offers a promising way to address these challenges. This project aims to compare these methods, their variants, and their combinations to identify the approaches that achieve the best balance between model size, memory usage, inference speed, and performance, with a particular focus on Ukrainian-language tasks.
-
-## Datasets
-
-| Dataset | Purpose in the project |
-|---|---|
-| `mmlu_ukr` | Ukrainian multiple-choice questions for evaluating knowledge and reasoning across subjects. |
-| `ifeval_ukr` | Ukrainian prompts with constraints for evaluating instruction following. |
-| `wiki-instruction-dialogs` | Instruction–response data for exploring instruction-based training and evaluation. |
-| Ukrainian XL-Sum | News articles paired with reference summaries for summarization experiments. |
-| Ukrainian C4 | Text used for calibration in quantization experiments. |
-
-For more information visit `data/README.md`.
+Ukrainian Catholic University Artificial Intelligence course project. We compare how quantization, structured pruning, and knowledge distillation affect the size, inference speed, and Ukrainian-language performance of MamayLM-Gemma-3-4B-IT.
 
 ## Approach
 
-```mermaid
-flowchart TD
-    A("Baseline model") --- B("Quantization method")
-    A --- C("Knowledge Distillation method")
-    A --- D("Pruning method")
+| Experiment | What we compare |
+| --- | --- |
+| Quantization | MamayLM-4B with 4-bit weights and 16-bit activations (GPTQ and HQQ) |
+| Structured pruning | Removing transformer blocks and selected attention query heads from MamayLM-4B |
+| Knowledge distillation | Training Gemma-3-1B-IT from MamayLM-4B with logit KD or generalized KD (GKD) |
+| Combined compression | Pruned MamayLM with GPTQ, with and without an intermediate logit KD stage |
 
-    B --- E("Quantized baseline model")
-    C --- F("Model after distillation")
-    D --- G("Pruned model")
-
-    classDef baseline fill:#dbeafe,stroke:#3b82f6,color:#1e3a8a,stroke-width:2px;
-    classDef quantization fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95,stroke-width:2px;
-    classDef distillation fill:#dcfce7,stroke:#22c55e,color:#14532d,stroke-width:2px;
-    classDef pruning fill:#ffedd5,stroke:#f97316,color:#7c2d12,stroke-width:2px;
-
-    class A baseline;
-    class B,E quantization;
-    class C,F distillation;
-    class D,G pruning;
-
-    linkStyle 0,3 stroke:#8b5cf6,stroke-width:2px;
-    linkStyle 1,4 stroke:#22c55e,stroke-width:2px;
-    linkStyle 2,5 stroke:#f97316,stroke-width:2px;
-```
+Ukrainian XL-Sum measures summarization, MMLU-ukr measures 5-shot multiple-choice accuracy, and IFEval-ukr measures instruction following. The evaluation also records model size and inference latency. See the [data card](data/README.md) and [evaluation guide](docs/evaluation.md) for the splits and protocol.
 
 ## Results
 
-### Intermediate results
-The results can be found in the notebooks corresponding to each compression technique in the `notebooks` directory
-and in `results/demo_metrics.json` file.
+| Model | Size (MB) | XL-Sum ROUGE-L | MMLU exact | IFEval prompt strict |
+| --- | ---: | ---: | ---: | ---: |
+| MamayLM-4B | 8,600 | 0.1068 | 53.35% | 50.88% |
+| GPTQ W4A16 | 3,837 | 0.1051 | 51.30% | 48.72% |
+| HQQ W4A16 | 3,787 | 0.1017 | 50.10% | 49.71% |
+| Pruned MamayLM | 7,871 | 0.0724 | 2.10% | 15.13% |
+| Pruned + GPTQ | 3,649 | 0.0671 | 12.75% | 13.16% |
+| Pruned + KD + GPTQ | 3,649 | 0.2215 | 25.25% | 13.95% |
+| Gemma-3-1B-IT | 2,000 | 0.0835 | 31.95% | 30.45% |
+| Gemma-3-1B-IT + logit KD | 2,000 | 0.1939 | 25.80% | 19.25% |
+| Gemma-3-1B-IT + GKD | 2,000 | 0.1018 | 25.40% | 24.36% |
 
-##### Baseline models
-| Model | Loss | ROUGE-L | Model size (MB) |
-|---|---|---|---|
-| Gemma-3-270m-it | 3.8468 | 0.0914 | 1072.395 |
-| bert-base-uncased-SST-2 | | | |
-| Qwen2-1.5B-Instruct | | | |
+The results cover 500 XL-Sum articles, 2,000 MMLU questions, and 509 IFEval prompts after excluding 32 calibration rows. MMLU exact requires the generated answer to match the option index. See the [full results](results/evaluation/metrics.csv) for parsed MMLU, confidence intervals, latency, and VRAM.
 
-##### Compressed models
-| Compression technique | Method | Baseline model | Loss | ROUGE-L | Model size (MB)|
-|---|---|---|---|---|---|
-| Quantization | Half-Quadratic Quantization | Gemma-3-270m-it | 3.8612 | 0.084 | 771.585 |
-| Knowledge Distillation | Half-Quadratic Quantization | bert-base-uncased-SST-2 | |  | |
-| Knowledge Distillation | Half-Quadratic Quantization | Qwen2-1.5B-Instruct |  |  |  |
-| Pruning | Block Pruning | Gemma-3-270m-it |  |  | |
+GPTQ alone reduced MamayLM's reported size by about 55% and scored within 2.2 percentage points of the baseline on both MMLU exact and strict IFEval. Adding KD before quantizing the pruned model raised ROUGE-L from 0.0671 to 0.2215 and MMLU exact from 12.75% to 25.25%. The pruned and distilled variant scored below the uncompressed baseline on MMLU and IFEval.
 
 ## Quick start
 
-<!-- ```bash
-git clone <repo-url> && cd wine-origin-classifier
-make setup                          # creates .venv, installs deps, installs pre-commit hooks
-make reproduce                      # data -> train -> evaluate; should print accuracy=0.9722 macro_f1=0.9710
-source .venv/bin/activate           # everything past this point assumes the venv is active
-streamlit run app/streamlit_app.py  # opens the demo at localhost:8501
-``` -->
+From a checkout of the repository, use Python 3.12 or newer, excluding 3.14.1, which the pinned torchvision release excludes. The compression notebooks use CUDA for GPU runs.
 
-### Tools
-
-<!-- This repo uses `pip` + `flake8` + `black` + `isort` because that's the lowest common denominator most students already know. Nothing about the course methodology requires exactly this — a `uv` + `ruff` setup (faster, less config) is a perfectly fine substitute, and what's graded is that your environment is reproducible and your code is consistently formatted, not which tool you used to get there. If you switch, it's about this much code:
+For model loading, inference, and evaluation, install the runtime dependencies and activate the environment.
 
 ```bash
-uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
-ruff check . && ruff format --check .
-``` -->
+uv sync --locked --no-dev
+source .venv/bin/activate
+```
+
+For notebooks, compression and distillation experiments, tests, and Git hooks, use `uv sync --locked` to include `dev`. CI installs only the `lint` group, which has Black, Flake8, and isort.
+
+Install with `pip` if you are working from the requirements files or the lockfile needs to be regenerated.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+For the full development environment with `pip`, install both files in the same command with `python -m pip install -r requirements.txt -r requirements-dev.txt`.
+
+When changing dependencies, update `pyproject.toml` and the corresponding requirements file, then run `uv lock` and commit the regenerated `uv.lock`.
+
+The evaluation and distillation scripts import `ignite.metrics` from the `pytorch-ignite` distribution pinned in `requirements.txt`. If an existing environment raises `ModuleNotFoundError: No module named 'ignite.metrics'`, use a fresh environment with those requirements.
+
+Set `HF_TOKEN` in a local `.env` if your checkpoint requires Hugging Face authentication. Download the Ukrainian XL-Sum Parquet files and run a small baseline evaluation into a separate output directory.
+
+```bash
+hf download csebuetnlp/xlsum --repo-type dataset --revision refs/convert/parquet \
+  --include 'ukrainian/**' --local-dir data/raw/xlsum
+
+python -m scripts.run_evaluation --out-dir results/evaluation-smoke evaluate \
+  --model INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0 --name mamaylm-4b \
+  --metrics xlsum --n-xlsum 8 --xlsum-max-new-tokens 32
+```
+
+See the [notebook index](notebooks/README.md) for training, compression, and evaluation, and the [checkpoint map](models/README.md) for model paths. The [local web demo](app/README.md) uses earlier BERT, Qwen, and Gemma 270M experiments.
 
 ## Repository structure
 
-```
-.
-├── src/model_origin/     # the package: config, data, models, evaluate, cli.py
-├── scripts/              # download_data.py, run_experiment.py
-├── app/                  # the interactive Comparison UI (see app/README.md)
-├── notebooks/             # 01-05, executed (see notebooks/README.md)
-├── tests/                 # test_data.py, test_models.py, test_reproducibility.py
-├── config/default.yaml    # every hyperparameter, path, and the seed — nothing hardcoded in src/
-├── data/                  # raw data NOT committed; data/README.md (data card)
-├── models/                # trained weights NOT committed; models/README.md
-├── results/               # demo_metrics.json/ — all committed, all small
-├── docs/                  # proposal/, poster/, slides/, CONTRIBUTING.md, and this file's supporting docs
-└── .github/workflows/     # lint.yml — one CI example, easy to extend (see its comments)
-```
+| Path | Contents |
+| --- | --- |
+| [`notebooks/`](notebooks/README.md) | Data exploration, compression experiments, and evaluation |
+| [`scripts/`](scripts/) | Distillation, shared data preparation, evaluation, and blind human scoring |
+| [`config/default.yaml`](config/default.yaml) | Distillation settings and web demo checkpoint paths |
+| [`data/`](data/README.md) | Dataset sources, splits, and local download instructions |
+| [`models/`](models/README.md) | Checkpoint locations and loaders |
+| [`results/`](results/README.md) | Benchmark scores, split indices, predictions, and training logs |
+| [`app/`](app/README.md) | Zero Cycles web demo |
+| [`tests/`](tests/) | Tests for scoring, distillation losses, the demo, and Git conventions |
+| [`docs/`](docs/) | Runbooks, [proposal](docs/proposal/README.md), [poster](docs/poster/README.md), and [slides](docs/slides/README.md) |
 
-## Evaluation
+## Team
 
-How to score a model (ROUGE-L, MMLU, IFEval, latency, Pareto, blind human evaluation): [`docs/evaluation.md`](docs/evaluation.md).
+| Member | Contribution | Responsibilities |
+| --- | ---: | --- |
+| [Iia Maharyta](https://github.com/luftboud) | 1/3 | Knowledge distillation, UI, CI |
+| [Vladyslav Danylyshyn](https://github.com/D-VLAD1) | 1/3 | Pruning, repository |
+| [Oksana Moskviak](https://github.com/okqsna) | 1/3 | Data exploration, quantization |
 
 ## Contributing
 
-Work lands on `main` through a branch and a rebase pull request with one review. Branch names and hook setup: [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md).
+See [branch naming, pull requests, and local checks](docs/CONTRIBUTING.md).
 
 ## AI usage
 
-| Tool | Used for | How the result was checked |
-|---|---|---|
-| Cursor | Continuous Integration and code validation | Read line by line. |
-| ChatGPT | Code validation, tutorials research, README.md templates  | Read line by line and cross-checked with Hugging Face documentation, personal blog of Phill Schmid. |
-
-## Contribution statement
-
-| Member | Contribution | Responsible for |
-|---|---|---|
-| Iia Maharyta | 1/3 | CI, UI, Knowledge Distillation |
-| Vladyslav Danylyshyn | 1/3 | Repository, Pruning |
-| Oksana Moskviak | 1/3 | Data exploration, Quantization |
-
-All members agree with the above distribution.
+The team used Cursor for CI and code review, and ChatGPT for code review, research, and documentation drafts. The team reviewed the changes and cross-checked technical references against the relevant documentation and tutorials.
 
 ## License and citation
 
-| | License | Notes |
-|---|---|---|
-| Code (this repo) | MIT — see [`LICENSE`](LICENSE) | Free to reuse, including commercially |
-| Data | See [`data/README.md`](data/README.md) | **Not MIT** — the dataset's own terms apply, independent of this repo's code license |
-| Trained model | Inherits the data's terms + this repo's code license | See [`models/README.md`](models/README.md) |
-| Text / poster / slides | CC BY 4.0 (recommended) | Attribute this repo if reused |
+Project code is [MIT licensed](LICENSE). Datasets and checkpoints follow their respective terms. See the [data card](data/README.md) and [checkpoint map](models/README.md). To cite this project, use [`CITATION.cff`](CITATION.cff).
 
-Citing this project: see [`CITATION.cff`](CITATION.cff) (GitHub renders a "Cite this repository" button from it automatically). Citing the underlying dataset: see [`data/README.md`](data/README.md).
-
-## Acknowledgments
-
-Built from [`ucu-ai-course/project-template`](https://github.com/ucu-ai-course/project-template). Thanks to the course instructors and our project mentor for feedback throughout the semester.
+The project started from the [UCU AI course template](https://github.com/ucu-ai-course/project-template).

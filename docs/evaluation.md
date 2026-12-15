@@ -35,15 +35,17 @@ The row indices of every subset go to `eval_split_indices.csv`.
 
 ## Setup
 
-Python 3.11+, from the project root:
+Use Python 3.12 or newer, excluding 3.14.1. Run this from the project root with a current lockfile:
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+uv sync --locked --no-dev
+source .venv/bin/activate
 echo "HF_TOKEN=<your token>" > .env      # gated / private models; never commit .env
 hf download csebuetnlp/xlsum --repo-type dataset --revision refs/convert/parquet \
   --include "ukrainian/**" --local-dir data/raw/xlsum
 ```
+
+For the `pip` setup, see the [root quick start](../README.md#quick-start). For GPTQ and HQQ checkpoints, follow the relevant [notebook setup cells](../notebooks/README.md), which install the checkpoint-specific packages.
 
 `mmlu_ukr` and `ifeval_ukr` are read from the Hugging Face Hub on first use. NLTK's
 `punkt_tab` is downloaded automatically the first time IFEval counts sentences.

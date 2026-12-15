@@ -2,8 +2,11 @@
 library_name: transformers
 license: apache-2.0
 base_model: google/bert_uncased_L-2_H-128_A-2
+datasets:
+- nyu-mll/glue
 tags:
-- generated_from_trainer
+- text-classification
+- knowledge-distillation
 metrics:
 - accuracy
 model-index:
@@ -11,43 +14,25 @@ model-index:
   results: []
 ---
 
-<!-- This model card has been generated automatically according to the information the Trainer had access to. You
-should probably proofread and complete it, then remove this comment. -->
+# TinyBERT · SST-2 distillation
 
-# tiny-bert-sst2
+This checkpoint is the student from the project's early English sentiment classification experiment. The student starts from [google/bert_uncased_L-2_H-128_A-2](https://huggingface.co/google/bert_uncased_L-2_H-128_A-2) and learns from the [textattack/bert-base-uncased-SST-2](https://huggingface.co/textattack/bert-base-uncased-SST-2) teacher on [GLUE SST-2](https://huggingface.co/datasets/nyu-mll/glue). It predicts positive or negative sentiment for an English sentence.
 
-This model is a fine-tuned version of [google/bert_uncased_L-2_H-128_A-2](https://huggingface.co/google/bert_uncased_L-2_H-128_A-2) on the nyu-mll/glue dataset.
-It achieves the following results on the evaluation set:
-- Loss: 2.1711
-- Accuracy: 0.8165
+The [distillation notebook](../../notebooks/02-knowledge-distillation.ipynb) trains the student, compares it with the teacher and a supervised control, and exports the student and tokenizer to `models/tiny-bert-best/`. This checkpoint supplies the BERT tab in the [local demo](../../app/README.md). Its scores apply to SST-2 sentiment classification. The Ukrainian-language evaluation is documented in [the main results](../../results/README.md).
 
-## Model description
+## Training and validation
 
-More information needed
+| Setting | Value |
+| --- | --- |
+| Learning rate | 0.0008258879417208129 |
+| Train and evaluation batch sizes | 128 each |
+| Seed | 33 |
+| Optimizer | Fused AdamW, betas (0.9, 0.999), epsilon 1e-8 |
+| Schedule | Linear |
+| Epochs | 8 |
+| Mixed precision | Native AMP |
 
-## Intended uses & limitations
-
-More information needed
-
-## Training and evaluation data
-
-More information needed
-
-## Training procedure
-
-### Training hyperparameters
-
-The following hyperparameters were used during training:
-- learning_rate: 0.0008258879417208129
-- train_batch_size: 128
-- eval_batch_size: 128
-- seed: 33
-- optimizer: Use OptimizerNames.ADAMW_TORCH_FUSED with betas=(0.9,0.999) and epsilon=1e-08 and optimizer_args=No additional optimizer arguments
-- lr_scheduler_type: linear
-- num_epochs: 8
-- mixed_precision_training: Native AMP
-
-### Training results
+The saved run reached **81.65% validation accuracy** with **2.1711 validation loss** at epoch 8.
 
 | Training Loss | Epoch | Step | Validation Loss | Accuracy |
 |:-------------:|:-----:|:----:|:---------------:|:--------:|
@@ -60,8 +45,7 @@ The following hyperparameters were used during training:
 | 0.1655        | 7.0   | 3318 | 2.1711          | 0.8165   |
 | 0.1351        | 8.0   | 3792 | 2.1343          | 0.8096   |
 
-
-### Framework versions
+## Framework versions
 
 - Transformers 5.20.2
 - Pytorch 2.14.0+cu130

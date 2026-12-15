@@ -1,5 +1,31 @@
-# app/
+# Zero Cycles web demo
 
+Local site for the Zero Cycles demo. The pages follow the Figma frames: home, method
+cards, and a prompt screen. 
+
+## Running the demo
+
+[The server](server.py) imports `model_origin.demo`. The module is missing from the current checkout, so the server currently fails at startup. With the module present and the dependencies installed, run from the repository root and open [localhost:8000](http://127.0.0.1:8000).
+
+```bash
+source .venv/bin/activate
+python app/server.py
+```
+
+## Checkpoints
+
+Paths are relative to the repository root and come from the `demo` section of [`config/default.yaml`](../config/default.yaml).
+
+| Tab | Baseline directory | Compressed directory | Notebook that saves the checkpoints |
+| --- | --- | --- | --- |
+| BERT | `models/bert-base-sst2-teacher` | `models/tiny-bert-best` | [BERT distillation](../notebooks/02-knowledge-distillation.ipynb) |
+| Qwen | `models/qwen2-1.5b-teacher` | `models/gkd-qwen2-0.5b-xlsum` | [Qwen GKD](../notebooks/05-generalised-knowledge-distillation.ipynb) |
+| Gemma pruning | `models/gemma-baseline` | `models/best_pruned_model` | [Baseline export](../notebooks/04-quantization-intro.ipynb) and [pruning](../notebooks/03-pruning-notebook.ipynb) |
+| Gemma quantization | `models/gemma-baseline` | `models/gemma-hqq-xlsum` | [Quantization intro](../notebooks/04-quantization-intro.ipynb) |
+
+The displayed metrics are read from [`results/demo_metrics.json`](../results/demo_metrics.json). For the MamayLM benchmark and combined pipelines, see the [evaluation results](../results/README.md).
+
+## Blind human evaluation
 The blind rating page is at http://127.0.0.1:8000/blind-evaluation, also linked from
 the methods page. Evaluators see a task and anonymous answers, and rate fluency and
 correctness from 1 to 5. No model weights are needed.
@@ -50,27 +76,3 @@ python -m scripts.run_evaluation --out-dir results/evaluation/blind_web/POOL_ID 
   --scores results/evaluation/blind_web/POOL_ID/raters/rater_*.csv \
   --baseline mamaylm-4b
 ```
-
-Local site for the Zero Cycles demo. The pages follow the Figma frames: home, method
-cards, and a prompt screen. Distillation has BERT and Qwen tabs. Pruning and
-quantization each have one Gemma tab.
-
-```bash
-source .venv/bin/activate
-python app/server.py
-```
-
-Opens at http://127.0.0.1:8000. Stop it with `Ctrl+C`.
-
-The site reads weights only from the directories in `config/default.yaml`:
-
-| Role | BERT | Qwen | Gemma pruning | Gemma quantization |
-|---|---|---|---|---|
-| Base | `models/bert-base-sst2-teacher` | `models/qwen2-1.5b-teacher` | `models/gemma-baseline` | `models/gemma-baseline` |
-| Compressed | `models/tiny-bert-best` | `models/gkd-qwen2-0.5b-xlsum` | `models/best_pruned_model` | `models/gemma-hqq-xlsum` |
-
-Each directory needs a transformers `config.json` and a weight file. If a directory is
-empty, Send explains that instead of printing a traceback. Loss, accuracy, ROUGE,
-size, and parameter counts come from `results/demo_metrics.json` and do not
-change with the prompt. Each row compares the base and compressed model saved
-for that tab.

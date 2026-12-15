@@ -1,12 +1,18 @@
-# Development-only dependencies: linting, testing, notebooks, git hooks.
-# Installed on top of requirements.txt (see `make setup`).
+# Install alongside requirements.txt for tests, notebooks, and training.
+# Keep in sync with the lint and dev groups in pyproject.toml.
 flake8==7.3.0
 black==26.5.1
 isort==8.0.1
-pytest==9.1.1
-pytest-cov==7.1.0
-pre-commit==4.6.1
+ipykernel==7.3.0
 jupyter==1.1.1
 nbconvert==7.17.1
-ipykernel==7.3.0
-nbstripout==0.9.1
+pre-commit==4.6.1
+pytest==9.1.1
+
+# Training and compression experiments.
+optuna==5.0.0
+rouge-score==0.1.2
+scikit-learn==1.9.0
+tensorboard==2.21.0
+torch-pruning>=1.6.1
+trl==1.16.0

@@ -1,26 +1,22 @@
-# Runtime dependencies, pinned for reproducibility.
-# Regenerate with `pip freeze` inside a fresh venv if you deliberately upgrade something —
-# don't hand-bump a single version without re-testing `make reproduce`.
-numpy==2.5.2
-pandas==3.0.5
-scikit-learn==1.9.0
-matplotlib==3.11.1
-joblib==1.5.3
-PyYAML==6.0.3
-streamlit==1.61.1
+# Model loading, inference, evaluation, and data preparation.
+# Keep in sync with [project].dependencies in pyproject.toml.
+accelerate==1.15.0
+datasets==5.1.0
 huggingface_hub==2.3.0
+immutabledict==4.3.1
+langdetect==1.0.9
+matplotlib==3.11.1
+nltk==3.10.4
+numpy==2.5.2
+packaging==26.3
+pandas==3.0.5
+pyarrow==26.0.0
+python-dotenv==1.2.4
+pytorch-ignite==0.5.5
+PyYAML==6.0.3
+scipy
+tokenizers==0.23.3
 torch==2.14.1
 torchvision==0.29.1
+tqdm==4.70.1
 transformers==5.20.2
-datasets==5.1.0
-tokenizers==0.23.3
-accelerate==1.15.0
-tensorboard==2.21.0
-optuna==5.0.0
-trl==1.16.0
-rouge-score==0.1.2
-pytorch-ignite==0.5.5
-python-dotenv==1.2.4
-langdetect==1.0.9
-immutabledict==4.3.1
-nltk==3.10.4

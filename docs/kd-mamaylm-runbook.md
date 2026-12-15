@@ -11,24 +11,23 @@ and can be overridden per run with `--set key=value`.
 1. Accept the Gemma licence for [`google/gemma-3-1b-it`](https://huggingface.co/google/gemma-3-1b-it) on Hugging Face (the model is gated).
 2. Create a Hugging Face token: *read* is enough for training; *write* is needed for `push`.
 3. Pick an image with PyTorch built for CUDA ≥ 12.8 (the RTX 5090 is Blackwell, `sm_120`).
-4. The image needs **Python 3.11 or newer**: `pandas==3.0.5` and the rest of `requirements.txt`
-   do not install on 3.10, which many stock images still ship. Check with `python3 --version`;
-   if it says 3.10, pick another image or install `python3.11` / `python3.12` and use it for the venv.
+4. Use **Python 3.12 or newer**, excluding 3.14.1. Check the image with `python3 --version` before creating the environment.
 
 ## 1. Set up the instance
 
 ```bash
 git clone https://github.com/luftboud/small-LLM.git && cd small-LLM
 git checkout feature/mamay-kd
-python3 -c "import sys; assert sys.version_info >= (3, 11), sys.version"   # see step 0.4
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt -r requirements-dev.txt
 echo "HF_TOKEN=<token>" > .env                      # put your real token instead of <token>; never commit .env
 python -c "import torch; print(torch.cuda.get_device_name(), torch.cuda.get_device_capability())"   # expect (12, 0)
 hf download csebuetnlp/xlsum --repo-type dataset --revision refs/convert/parquet \
   --include "ukrainian/**" --local-dir data/raw/xlsum
 tmux new -s kd                                      # long runs survive a dropped SSH session
 ```
+
+With `uv` and a current lockfile, `uv sync --locked` installs the same base environment and the `dev` group, including TRL for training.
 
 `tmux new` opens a fresh shell without the venv, so activate it again inside the session:
 

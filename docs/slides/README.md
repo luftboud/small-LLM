@@ -1,10 +1,3 @@
-# docs/slides/
+# Project presentation
 
-Put your presentation decks here, one subfolder or clearly-named file per milestone:
-
-- `midterm/` (or `midterm.pdf`) — midterm check-in slides
-- `final/` (or `final.pdf`) — final defense slides
-
-Same rule as the poster: pull numbers from `results/metrics.json` rather than
-hand-copying them, so slides don't quietly drift out of sync with what the code
-actually produces.
+[final-slides.pdf](final-slides.pdf) is the final defense presentation for the Ukrainian LLM compression project. It summarizes the compression methods and compares the resulting models. See the [notebook index](../../notebooks/README.md) and [benchmark table](../../results/evaluation/metrics.csv) for the experiments and results.

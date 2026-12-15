@@ -87,12 +87,13 @@ macro-F1 0.81 -> 0.78 at about 4x smaller weights. Notes: results/experiments.md
 
 ## Local hooks
 
-The branch-name rule runs before a commit, once the hooks are installed:
+Install the development environment using the [quick start](../README.md#quick-start), activate it, and register the hooks.
 
 ```bash
-pip install pre-commit
 pre-commit install
 ```
+
+For a lint-only environment with pip 25.1 or newer, run `python -m pip install --group lint` from the repository root. This is the group installed by the lint workflow.
 
 `--no-verify` skips the local hooks; the `conventions` check on the pull
 request still applies.

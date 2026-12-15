@@ -26,10 +26,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-          cache: "pip" # caches downloaded wheels between runs, saves ~20-30s per run
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: |
+          python -m pip install 'pip>=25.1'
+          python -m pip install --group lint
 
       - name: flake8
         run: flake8 src/ scripts/ tests/ app/
