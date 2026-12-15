@@ -11,7 +11,7 @@ from ignite.metrics import RougeL
 from tqdm.auto import tqdm
 
 from scripts.prompt_formation import mmlu_prompt_formation
-from scripts.stats import bootstrap_ci
+from scripts.stats import bootstrap_ci, bootstrap_ratio_ci
 
 
 class UnicodeWordTokenizer:
@@ -335,28 +335,169 @@ def export_blind_eval(
     return blind, key
 
 
+def _merge_blind_key(scored, key, criteria):
+    merged = scored.merge(key[["item_id", "letter", "model"]], on=["item_id", "letter"])
+    if len(merged) != len(scored):
+        raise ValueError("Some scored rows do not match the key (item_id, letter).")
+    merged = merged.copy()
+    for criterion in criteria:
+        merged[criterion] = pd.to_numeric(merged[criterion], errors="coerce")
+    if "source" not in merged:
+        merged["source"] = "all"
+    return merged
+
+
+def _by_source(merged, by_source):
+    """("all", every row) first, then one group per task (xlsum, ifeval) if asked."""
+    groups = [("all", merged)]
+    if by_source:
+        groups += [(source, part) for source, part in merged.groupby("source", sort=True)]
+    return groups
+
+
 def aggregate_blind_eval(
-    scored, key, criteria=("fluency", "correctness"), n_bootstrap=1000, seed=0
+    scored, key, criteria=("fluency", "correctness"), n_bootstrap=1000, seed=0, by_source=False
 ):
     """Mean score per model and criterion with 95% bootstrap CIs.
 
     `scored` is the filled-in table from `export_blind_eval` (several raters can be
-    concatenated, e.g. with a "rater" column); `key` is its key file.
+    concatenated, e.g. with a "rater" column); `key` is its key file. The CI resamples whole
+    prompts (`item_id`): the answers and raters of one prompt are not independent, so
+    resampling single ratings would make the interval too narrow. With `by_source`, a
+    `source` column holds "all" and then one row per task (xlsum, ifeval) for every model.
     """
-    merged = scored.merge(key[["item_id", "letter", "model"]], on=["item_id", "letter"])
-    if len(merged) != len(scored):
-        raise ValueError("Some scored rows do not match the key (item_id, letter).")
+    merged = _merge_blind_key(scored, key, criteria)
     rows = []
-    for model_name, group in merged.groupby("model", sort=True):
-        row = {"model": model_name}
+    for source, part in _by_source(merged, by_source):
+        for model_name, group in part.groupby("model", sort=True):
+            row = {"model": model_name, **({"source": source} if by_source else {})}
+            for criterion in criteria:
+                rated = group.dropna(subset=[criterion])
+                per_item = rated.groupby("item_id")[criterion].agg(["sum", "count"])
+                low, high = bootstrap_ratio_ci(
+                    per_item["sum"], per_item["count"], n_bootstrap, seed
+                )
+                values = rated[criterion]
+                row[f"{criterion}_mean"] = float(values.mean()) if len(values) else float("nan")
+                row[f"{criterion}_ci_low"] = low
+                row[f"{criterion}_ci_high"] = high
+                row[f"{criterion}_n"] = len(values)
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def compare_blind_eval(
+    scored, key, baseline, criteria=("fluency", "correctness"), n_bootstrap=1000, seed=0
+):
+    """Every model against `baseline` on the same prompts: paired score difference.
+
+    Per prompt, each model's score is the mean over raters; the difference to the baseline's
+    answer on that prompt is averaged over prompts both have. The 95% CI resamples prompts
+    (paired bootstrap), and `p_wilcoxon` is the two-sided Wilcoxon signed-rank test on the
+    per-prompt differences. `better/tied/worse` count prompts where the model beat, matched or
+    lost to the baseline. One row per model, criterion and task ("all", xlsum, ifeval).
+    """
+    from scipy.stats import wilcoxon
+
+    merged = _merge_blind_key(scored, key, criteria)
+    if baseline not in set(merged["model"]):
+        raise ValueError(f"Baseline {baseline!r} is not among the rated models.")
+    rows = []
+    for source, part in _by_source(merged, by_source=True):
         for criterion in criteria:
-            values = pd.to_numeric(group[criterion], errors="coerce").dropna()
-            low, high = bootstrap_ci(values, n_bootstrap, seed)
-            row[f"{criterion}_mean"] = float(values.mean()) if len(values) else float("nan")
-            row[f"{criterion}_ci_low"] = low
-            row[f"{criterion}_ci_high"] = high
-            row[f"{criterion}_n"] = len(values)
-        rows.append(row)
+            per_item = part.groupby(["item_id", "model"])[criterion].mean().unstack("model")
+            for model_name in sorted(per_item.columns.drop(baseline)):
+                diff = (per_item[model_name] - per_item[baseline]).dropna().to_numpy()
+                low, high = bootstrap_ci(diff, n_bootstrap, seed)
+                p_value = float("nan")
+                if len(diff) and np.any(diff != 0):
+                    p_value = float(wilcoxon(diff, zero_method="zsplit").pvalue)
+                rows.append(
+                    {
+                        "model": model_name,
+                        "baseline": baseline,
+                        "source": source,
+                        "criterion": criterion,
+                        "diff_mean": float(diff.mean()) if len(diff) else float("nan"),
+                        "diff_ci_low": low,
+                        "diff_ci_high": high,
+                        "p_wilcoxon": p_value,
+                        "better": int((diff > 0).sum()),
+                        "tied": int((diff == 0).sum()),
+                        "worse": int((diff < 0).sum()),
+                        "n_prompts": len(diff),
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def krippendorff_alpha(ratings, level="ordinal"):
+    """Krippendorff's alpha for a units x raters matrix (NaN = not rated).
+
+    `level` is "ordinal" (the 1-5 scale is ordered but its steps need not be equal) or
+    "interval". 1 is perfect agreement, 0 is agreement at chance level, below 0 is worse.
+    """
+    ratings = np.asarray(ratings, dtype=float)
+    ratings = ratings[(~np.isnan(ratings)).sum(axis=1) >= 2]  # units rated by 2+ raters
+    values = np.unique(ratings[~np.isnan(ratings)])
+    if len(values) < 2:
+        return float("nan")
+    index = {value: i for i, value in enumerate(values)}
+    coincidence = np.zeros((len(values), len(values)))
+    for unit in ratings:
+        unit = unit[~np.isnan(unit)]
+        counts = np.bincount([index[v] for v in unit], minlength=len(values)).astype(float)
+        coincidence += (np.outer(counts, counts) - np.diag(counts)) / (len(unit) - 1)
+    totals = coincidence.sum(axis=1)
+    n = totals.sum()
+    if level == "interval":
+        distance = np.subtract.outer(values, values) ** 2
+    elif level == "ordinal":
+        cumulative = np.cumsum(totals)
+        distance = np.zeros_like(coincidence)
+        for c in range(len(values)):
+            for k in range(len(values)):
+                low, high = min(c, k), max(c, k)
+                between = cumulative[high] - (cumulative[low - 1] if low else 0)
+                distance[c, k] = (between - (totals[c] + totals[k]) / 2) ** 2
+    else:
+        raise ValueError("level must be 'ordinal' or 'interval'.")
+    observed = (coincidence * distance).sum() / n
+    expected = (np.outer(totals, totals) * distance).sum() / (n * (n - 1))
+    return float(1 - observed / expected) if expected else float("nan")
+
+
+def blind_eval_agreement(scored, criteria=("fluency", "correctness"), rater="rater"):
+    """How consistently raters scored the same answers, per criterion.
+
+    Krippendorff's alpha (ordinal and interval) over answers rated by at least two raters,
+    plus the share of rater pairs that gave the same score and scores at most 1 apart.
+    """
+    if rater not in scored or scored[rater].nunique() < 2:
+        raise ValueError("Agreement needs a `rater` column with at least two raters.")
+    rows = []
+    for criterion in criteria:
+        table = scored.assign(score=pd.to_numeric(scored[criterion], errors="coerce"))
+        matrix = table.pivot_table(
+            index=["item_id", "letter"], columns=rater, values="score", aggfunc="first"
+        )
+        shared = matrix[matrix.notna().sum(axis=1) >= 2]
+        gaps = []
+        for _, unit in shared.iterrows():
+            unit = unit.dropna().to_numpy()
+            gaps += [abs(a - b) for i, a in enumerate(unit) for b in unit[i + 1 :]]
+        gaps = np.asarray(gaps)
+        rows.append(
+            {
+                "criterion": criterion,
+                "alpha_ordinal": krippendorff_alpha(shared, "ordinal"),
+                "alpha_interval": krippendorff_alpha(shared, "interval"),
+                "exact_agreement": float((gaps == 0).mean()) if len(gaps) else float("nan"),
+                "within_one": float((gaps <= 1).mean()) if len(gaps) else float("nan"),
+                "n_answers": len(shared),
+                "n_raters": int(matrix.columns.size),
+            }
+        )
     return pd.DataFrame(rows)
 
 
