@@ -8,7 +8,10 @@ from transformers import BatchEncoding, LlamaConfig, LlamaForCausalLM
 
 from scripts.evaluation import (
     aggregate_blind_eval,
+    blind_eval_agreement,
+    compare_blind_eval,
     export_blind_eval,
+    krippendorff_alpha,
     measure_latency,
     pareto_frontier,
 )
@@ -122,6 +125,75 @@ def test_blind_eval_hides_models_and_round_trips(tmp_path):
     means = result.set_index("model")["fluency_mean"].to_dict()
     assert means == {"gkd": 3.0, "kd": 4.0, "teacher": 5.0}
     assert result["fluency_n"].eq(6).all()
+
+
+def _rated_blind_table(tmp_path, scores_by_model, raters=("r1",)):
+    """Blind table for 4 xlsum + 4 ifeval prompts, scored per model, one copy per rater."""
+    items = [{"source": "xlsum" if i < 4 else "ifeval", "prompt": f"p{i}"} for i in range(8)]
+    responses = {name: [f"{name} {i}" for i in range(8)] for name in scores_by_model}
+    blind, key = export_blind_eval(
+        items, responses, tmp_path / "blind.csv", tmp_path / "key.csv", seed=3
+    )
+    item_index = blind.merge(key, on=["item_id", "letter"])
+    frames = []
+    for rater in raters:
+        scored = blind.copy()
+        for criterion in ("fluency", "correctness"):
+            scored[criterion] = [
+                scores_by_model[model](index, rater)
+                for model, index in zip(item_index["model"], item_index["item_index"])
+            ]
+        frames.append(scored.assign(rater=rater))
+    return pd.concat(frames, ignore_index=True), key
+
+
+def test_blind_eval_splits_tasks_and_compares_with_baseline(tmp_path):
+    scores = {
+        "teacher": lambda i, r: 5,
+        "kd": lambda i, r: 4 if i < 4 else 2,  # fine on summaries, poor on instructions
+        "gptq": lambda i, r: 5,
+    }
+    scored, key = _rated_blind_table(tmp_path, scores)
+    table = aggregate_blind_eval(scored, key, by_source=True, n_bootstrap=50)
+    kd = table[table["model"] == "kd"].set_index("source")["fluency_mean"]
+    assert kd.to_dict() == {"all": 3.0, "ifeval": 2.0, "xlsum": 4.0}
+
+    pairs = compare_blind_eval(scored, key, "teacher", n_bootstrap=50)
+    kd_all = pairs.query("model == 'kd' and source == 'all' and criterion == 'fluency'").iloc[0]
+    assert kd_all["diff_mean"] == -2.0 and kd_all["worse"] == 8 and kd_all["n_prompts"] == 8
+    assert kd_all["diff_ci_high"] < 0 and kd_all["p_wilcoxon"] < 0.05
+    gptq = pairs.query("model == 'gptq' and source == 'all' and criterion == 'fluency'").iloc[0]
+    assert gptq["diff_mean"] == 0 and gptq["tied"] == 8 and np.isnan(gptq["p_wilcoxon"])
+    with pytest.raises(ValueError, match="Baseline"):
+        compare_blind_eval(scored, key, "missing")
+
+
+def test_blind_eval_ci_resamples_prompts_not_single_ratings(tmp_path):
+    # the same 2 raters agree on every prompt: 16 ratings carry only 8 prompts of evidence
+    scores = {"teacher": lambda i, r: 1 + i % 5, "kd": lambda i, r: 1 + (i * 3) % 5}
+    scored, key = _rated_blind_table(tmp_path, scores, raters=("r1", "r2"))
+    row = aggregate_blind_eval(scored, key, n_bootstrap=2000).set_index("model").loc["teacher"]
+    values = scored.merge(key, on=["item_id", "letter"]).query("model == 'teacher'")["fluency"]
+    naive_low, naive_high = bootstrap_ci(values, 2000)
+    assert row["fluency_ci_high"] - row["fluency_ci_low"] > naive_high - naive_low
+
+
+def test_rater_agreement(tmp_path):
+    same = {"teacher": lambda i, r: 1 + i % 5, "kd": lambda i, r: 5 - i % 5}
+    scored, _ = _rated_blind_table(tmp_path, same, raters=("r1", "r2", "r3"))
+    agreement = blind_eval_agreement(scored).set_index("criterion").loc["fluency"]
+    assert agreement["alpha_ordinal"] == pytest.approx(1.0)
+    assert agreement["exact_agreement"] == 1.0 and agreement["n_raters"] == 3
+    with pytest.raises(ValueError, match="two raters"):
+        blind_eval_agreement(scored[scored["rater"] == "r1"])
+
+
+def test_krippendorff_alpha_matches_the_reference_implementation():
+    # values from the `krippendorff` package (0.8.x) on the same matrix (units x raters)
+    nan = float("nan")
+    ratings = [[1, 1, nan], [2, 2, 3], [3, 3, 3], [4, 5, 4], [5, 4, 5], [2, 3, nan], [1, 2, 1]]
+    assert krippendorff_alpha(ratings, "ordinal") == pytest.approx(0.8707345286292655)
+    assert krippendorff_alpha(ratings, "interval") == pytest.approx(0.8628048780487805)
 
 
 class _TinyTokenizer:
