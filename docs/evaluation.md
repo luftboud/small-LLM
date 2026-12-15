@@ -162,25 +162,72 @@ no other model is at least as good on both axes and strictly better on one. In a
 
 ### Blind human evaluation
 
-1. Build the anonymised table from the saved predictions (nothing is regenerated; all models
-   must have been scored on `xlsum` and `ifeval` with the same settings):
+Raters get [`blind-eval-rater-guide.md`](blind-eval-rater-guide.md) (in Ukrainian): how to run
+the interface, its keys, and the 1–5 scale for both criteria with a description of every score.
+
+1. Build the anonymised table from the saved predictions (nothing is regenerated, no GPU is
+   needed; all models must have been scored on `xlsum` and `ifeval` with the same settings):
    ```bash
-   python -m scripts.run_evaluation blind-export --names mamaylm-4b gptq-w4a16 kd --n-xlsum 30 --n-ifeval 20
+   python -m scripts.run_evaluation --out-dir results/evaluation blind-export --names mamaylm-4b gptq-w4a16 kd --n-xlsum 30 --n-ifeval 20
    ```
    This writes `blind_eval.csv` (one row per prompt and answer; answers are labelled A, B,
    C, ... in a new random order for every prompt) and `blind_eval_key.csv` (which letter is
-   which model). **Do not open the key before scoring.**
-2. Each rater copies `blind_eval.csv` (e.g. `blind_eval_rater1.csv`) and fills `fluency` and
-   `correctness` with 1–5 (optionally `comment`).
+   which model). **Do not open the key before scoring.** The prompts are drawn with a fixed
+   seed, so the same `--n-xlsum`/`--n-ifeval` always give the same prompts.
+
+   **Every `blind-export` overwrites both files in `--out-dir`.** Once raters have started,
+   a new export would leave their scores without a key. Move each round into its own folder
+   right after exporting, and use that folder from then on:
+   ```bash
+   mkdir -p results/evaluation/blind_1b && mv results/evaluation/blind_eval.csv results/evaluation/blind_eval_key.csv results/evaluation/blind_1b/
+   ```
+2. Each rater scores their own copy: `fluency` and `correctness` 1–5, optionally `comment`.
+   The terminal interface shows one prompt with all its answers, saves after every score and
+   resumes where the rater stopped when rerun with the same `--out`:
+   ```bash
+   python -m scripts.blind_eval_tui results/evaluation/blind_eval.csv --out results/evaluation/blind_eval_rater1.csv
+   ```
+   Keys: ↑/↓ pick an answer and criterion, ←/→ or 1–5 set the score (0 clears it), `w`/`s`
+   scroll the text (`W`/`S`, PgUp/PgDn or space by a page), Enter/`n` next prompt, `p`
+   previous, `c` comment, `q` quit. The letter keys also work on the Ukrainian layout.
+   Filling `blind_eval.csv` copies in a spreadsheet works too; keep `item_id` and `letter`
+   unchanged.
    - *fluency*: natural, grammatical Ukrainian;
    - *correctness*: does the answer do what the prompt asks (summary faithful to the article,
      instructions followed).
-3. Aggregate:
+3. Aggregate. `--out-dir` is the folder with `blind_eval_key.csv`; the outputs go there too.
+   `--baseline` is the model the others are compared with (default `mamaylm-4b`; when it was
+   not rated, the pairwise table is skipped):
    ```bash
-   python -m scripts.run_evaluation blind-aggregate --scores blind_eval_rater1.csv blind_eval_rater2.csv
+   python -m scripts.run_evaluation --out-dir results/evaluation blind-aggregate --scores results/evaluation/blind_eval_rater1.csv results/evaluation/blind_eval_rater2.csv --baseline mamaylm-4b
    ```
-   Writes `human_eval.csv`: mean score per model and criterion with 95% CI and the number of
-   ratings. Raters' files are matched to the key by `item_id` and `letter`.
+   Raters' files are matched to the key by `item_id` and `letter`; each file name is the
+   rater's id. Writes:
+   - `human_eval.csv`: mean score per model, criterion and task (`source`: `all`, `xlsum`,
+     `ifeval`) with 95% CI and the number of ratings. The CI resamples whole prompts, since
+     the answers and raters of one prompt are not independent.
+   - `human_eval_pairwise.csv`: every model against `--baseline` on the same prompts: mean
+     per-prompt difference (raters averaged) with a paired-bootstrap 95% CI, the two-sided
+     Wilcoxon signed-rank p-value, and how many prompts the model won, tied or lost. A CI
+     that excludes 0 means the model is reliably better or worse.
+   - `human_eval_agreement.csv` (two or more raters): Krippendorff's alpha (ordinal and
+     interval; about 0.67 is the usual lowest acceptable value, 0.8 is good), and the share of
+     rater pairs giving the same score or scores at most 1 apart. Low agreement means the
+     means above should be read with care.
+
+   Example for a separate round of the 1B models (5 + 5 prompts), kept in its own folder:
+   ```bash
+   python -m scripts.run_evaluation --out-dir results/evaluation blind-export --names gemma3-1b kd --n-xlsum 5 --n-ifeval 5
+   ```
+   ```bash
+   mkdir -p results/evaluation/blind_1b && mv results/evaluation/blind_eval.csv results/evaluation/blind_eval_key.csv results/evaluation/blind_1b/
+   ```
+   ```bash
+   python -m scripts.blind_eval_tui results/evaluation/blind_1b/blind_eval.csv --out results/evaluation/blind_1b/blind_eval_rater1.csv
+   ```
+   ```bash
+   python -m scripts.run_evaluation --out-dir results/evaluation/blind_1b blind-aggregate --scores results/evaluation/blind_1b/blind_eval_rater1.csv --baseline gemma3-1b
+   ```
 
 ## Output files (`results/evaluation/`)
 
@@ -193,4 +240,4 @@ no other model is at least as good on both axes and strictly better on one. In a
 | `ifeval_<name>.csv` | prompt, response, instruction ids, pass/fail per instruction |
 | `latency_<name>.csv` | per prompt: prompt tokens, TTFT, total time, decode tokens/s |
 | `pareto_<y>_vs_<x>.png/.csv` | Pareto plot and frontier membership |
-| `blind_eval.csv`, `blind_eval_key.csv`, `human_eval.csv` | human evaluation |
+| `blind_eval.csv`, `blind_eval_key.csv`, `human_eval*.csv` | human evaluation |
