@@ -18,11 +18,10 @@ the response with markdown asterisks or its first/last line removed.
 
 import json
 import re
+import sys
 
 import numpy as np
 import pandas as pd
-
-import sys
 from tqdm import tqdm
 
 from scripts.evaluation import _generate_batch, _prepare_batches
@@ -158,7 +157,13 @@ def evaluate_ifeval(
     ]
     encoded, order = _prepare_batches(tokenizer, texts, batch_size, sort_by_length=True)
     responses = [None] * len(texts)
-    for start in tqdm(range(0, len(order), batch_size), desc="IFEval", unit="batch", file=sys.__stderr__, mininterval=10):
+    for start in tqdm(
+        range(0, len(order), batch_size),
+        desc="IFEval",
+        unit="batch",
+        file=sys.__stderr__,
+        mininterval=10,
+    ):
         batch = order[start : start + batch_size]
         for index, response in zip(
             batch, _generate_batch(model, tokenizer, encoded, batch, max_new_tokens)

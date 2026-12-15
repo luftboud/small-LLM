@@ -36,6 +36,8 @@ from scripts.evaluation import (
     _generate_batch,
     _prepare_batches,
     aggregate_blind_eval,
+    blind_eval_agreement,
+    compare_blind_eval,
     export_blind_eval,
     measure_latency,
     plot_pareto,
@@ -350,7 +352,8 @@ def blind_export(names, out_dir=RESULTS_DIR, n_xlsum=30, n_ifeval=20, seed=SEED)
     )
 
 
-def blind_aggregate(score_files, out_dir=RESULTS_DIR):
+def blind_aggregate(score_files, out_dir=RESULTS_DIR, baseline="mamaylm-4b"):
+    """Human scores per model and task, paired comparison with `baseline`, rater agreement."""
     out_dir = Path(out_dir)
     scored = pd.concat(
         [
@@ -359,9 +362,15 @@ def blind_aggregate(score_files, out_dir=RESULTS_DIR):
         ],
         ignore_index=True,
     )
-    result = aggregate_blind_eval(scored, pd.read_csv(out_dir / "blind_eval_key.csv"))
-    result.to_csv(out_dir / "human_eval.csv", index=False)
-    return result
+    key = pd.read_csv(out_dir / "blind_eval_key.csv")
+    results = {"human_eval": aggregate_blind_eval(scored, key, by_source=True)}
+    if baseline in set(key["model"]):
+        results["human_eval_pairwise"] = compare_blind_eval(scored, key, baseline)
+    if scored["rater"].nunique() >= 2:
+        results["human_eval_agreement"] = blind_eval_agreement(scored)
+    for name, table in results.items():
+        table.to_csv(out_dir / f"{name}.csv", index=False)
+    return results
 
 
 def pareto(x, y, out_dir=RESULTS_DIR, minimize_x=True):
@@ -416,6 +425,9 @@ def main(argv=None):
 
     aggregate = commands.add_parser("blind-aggregate", help="mean human scores per model")
     aggregate.add_argument("--scores", nargs="+", required=True, type=Path)
+    aggregate.add_argument(
+        "--baseline", default="mamaylm-4b", help="model the others are compared with, pairwise"
+    )
 
     front = commands.add_parser("pareto", help="Pareto plot from metrics.csv")
     front.add_argument("--x", default="size_mb")
@@ -453,7 +465,13 @@ def main(argv=None):
         blind, _ = blind_export(args.names, args.out_dir, args.n_xlsum, args.n_ifeval)
         print(f"{len(blind)} rows -> {args.out_dir / 'blind_eval.csv'}")
     elif args.command == "blind-aggregate":
-        print(blind_aggregate(args.scores, args.out_dir).to_string(index=False))
+        results = blind_aggregate(args.scores, args.out_dir, args.baseline)
+        for name, table in results.items():
+            print(f"\n== {name}.csv\n{table.round(3).to_string(index=False)}")
+        if "human_eval_pairwise" not in results:
+            print(f"\n(no pairwise comparison: {args.baseline!r} was not rated)")
+        if "human_eval_agreement" not in results:
+            print("(no rater agreement: it needs at least two raters' files)")
     else:
         frame = pareto(args.x, args.y, args.out_dir, not args.maximize_x)
         print(frame[["model", args.x, args.y, "on_pareto_frontier"]].to_string(index=False))
