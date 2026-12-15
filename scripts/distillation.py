@@ -156,8 +156,12 @@ def mapped_gqa(module, query, key, value, attention_mask, **kwargs):
     # Keep the original KV heads in the cache and gather one per surviving query.
     indices = module.query_to_kv.to(key.device)
     return AttentionInterface()["sdpa"](
-        module, query, key.index_select(1, indices), value.index_select(1, indices),
-        attention_mask, **kwargs,
+        module,
+        query,
+        key.index_select(1, indices),
+        value.index_select(1, indices),
+        attention_mask,
+        **kwargs,
     )
 
 
@@ -196,9 +200,10 @@ def load_tokenizer(spec):
 
 def load_model(cfg, spec, dtype=None, trainable=False):
     config = AutoConfig.from_pretrained(spec["id"], revision=spec["revision"])
-    mapped_queries = config.model_type == "gemma3" and getattr(
-        config.get_text_config(), "query_to_kv", None
-    ) is not None
+    mapped_queries = (
+        config.model_type == "gemma3"
+        and getattr(config.get_text_config(), "query_to_kv", None) is not None
+    )
     if mapped_queries:
         AttentionInterface.register("mapped_gqa", mapped_gqa)
         AttentionMaskInterface.register("mapped_gqa", AttentionMaskInterface()["sdpa"])
