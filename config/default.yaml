@@ -16,16 +16,16 @@ demo:
   max_new_tokens: 128
   max_prompt_tokens: 960
   pruning:
-    base: models/gemma-baseline
+    base: models/mamaylm-4b
     compressed: models/mamaylm-gemma3-4b-pruned
   quantization:
-    base: models/gemma-baseline
+    base: models/mamaylm-4b
     compressed: models/mamaylm-gemma3-4b-gptq-w4a16
   distillation:
-    base: models/gemma-baseline
+    base: models/mamaylm-4b
     compressed: models/gemma3-1b-kd-mamaylm
   pipeline:
-    base: models/gemma-baseline
+    base: models/mamaylm-4b
     compressed: models/mamaylm-pruned-gptq-kd-w4a16
 
 # Knowledge distillation MamayLM-4B -> gemma-3-1b-it (scripts/distillation.py).
