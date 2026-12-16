@@ -11,8 +11,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.server import Handler
-from small_llm.blind_eval import FIELDS, BlindEvaluation
 from scripts.blind_data import prediction_pool
+from small_llm.blind_eval import FIELDS, BlindEvaluation
 
 
 class BlindWebTests(unittest.TestCase):

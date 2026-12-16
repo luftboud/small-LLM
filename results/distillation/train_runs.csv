@@ -1,3 +1,0 @@
-method,fraction,train_rows,steps,train_loss,gpu_hours,peak_vram_gb,learning_rate,kd.alpha,kd.temperature,timestamp,gkd.lmbda,gkd.beta,gkd.temperature,gkd.max_new_tokens
-kd,1.0,16999,1063,0.8855267587071416,0.5804741810900063,26.753827571868896,1e-05,0.5,1.0,2026-12-12T20:05:59,,,,
-gkd,1.0,16999,1063,0.04270989813001674,4.338589407854177,28.23493003845215,1e-05,,,2026-12-13T01:06:58,0.5,0.1,0.9,128.0
