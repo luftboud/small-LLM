@@ -24,7 +24,7 @@ def register_mapped_gqa():
 
 
 class PrunableGemma3(Gemma3ForConditionalGeneration):
-    """Restore the narrowed projections and head mapping from 07-pruning.ipynb."""
+    """Restore the narrowed projections and head mapping from 11-pruning.ipynb."""
 
     def __init__(self, config):
         super().__init__(config)

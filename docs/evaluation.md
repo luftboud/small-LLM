@@ -90,7 +90,7 @@ python -m scripts.run_evaluation --out-dir results/evaluation-rerun evaluate \
   gkd=models/gemma3-1b-gkd-mamaylm
 ```
 
-Models are loaded one at a time and freed before the next. Use the [evaluation notebook](../notebooks/10-evaluation.ipynb) for HQQ and custom pruned checkpoints, which have their own loaders.
+Models are loaded one at a time and freed before the next. Use the [evaluation notebook](../notebooks/14-evaluation.ipynb) for HQQ and custom pruned checkpoints, which have their own loaders.
 
 ## From a notebook (model already in memory)
 

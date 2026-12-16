@@ -12,11 +12,11 @@ step() { echo; echo "===== $(date '+%F %T') $1"; }
 #   --models gemma3-1b=models/gemma-3-1b-it kd=models/gemma3-1b-kd-mamaylm gkd=models/gemma3-1b-gkd-mamaylm \
 #   2>&1 | tee logs/ifeval_1b.log || echo "!!! крок 1 впав"
 
-step "2/4 IFEval: mamaylm-4b (notebook 07)"
-$NB notebooks/07-baseline-evaluation.ipynb 2>&1 | tee logs/ifeval_07.log || echo "!!! крок 2 впав"
+step "2/4 IFEval: mamaylm-4b (notebook 08)"
+$NB notebooks/08-baseline-evaluation.ipynb 2>&1 | tee logs/ifeval_08.log || echo "!!! крок 2 впав"
 
-step "3/4 IFEval: gptq + hqq (notebook 08)"
-$NB notebooks/08-model-evaluation.ipynb 2>&1 | tee logs/ifeval_08.log || echo "!!! крок 3 впав"
+step "3/4 IFEval: gptq + hqq (notebook 12)"
+$NB notebooks/12-model-evaluation.ipynb 2>&1 | tee logs/ifeval_12.log || echo "!!! крок 3 впав"
 
 step "4/4 IFEval: pruned"
 python - <<'EOF' 2>&1 | tee logs/ifeval_pruned.log || echo "!!! крок 4 впав"

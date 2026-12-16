@@ -12,4 +12,4 @@ Start with [`evaluation/metrics.csv`](evaluation/metrics.csv) for the shared com
 
 The shared benchmark reports XL-Sum ROUGE-L on 500 articles and MMLU on 2,000 questions. IFEval uses 509 prompts after calibration exclusions. Exact MMLU scores the generated option index as written. Parsed MMLU extracts the first digit. Model size is the reported memory footprint in decimal MB. TTFT is time to the first generated token. Compare latency across runs with the same GPU and generation settings.
 
-See [evaluation commands and metric definitions](../docs/evaluation.md), the [combined evaluation notebook](../notebooks/10-evaluation.ipynb), and the [distillation runbook](../docs/kd-mamaylm-runbook.md). Use `--out-dir` before the evaluation subcommand to save a new run separately from these committed tables.
+See [evaluation commands and metric definitions](../docs/evaluation.md), the [combined evaluation notebook](../notebooks/14-evaluation.ipynb), and the [distillation runbook](../docs/kd-mamaylm-runbook.md). Use `--out-dir` before the evaluation subcommand to save a new run separately from these committed tables.

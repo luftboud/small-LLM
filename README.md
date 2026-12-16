@@ -2,6 +2,8 @@
 
 Ukrainian Catholic University Artificial Intelligence course project. We compare how quantization, structured pruning, and knowledge distillation affect the size, inference speed, and Ukrainian-language performance of MamayLM-Gemma-3-4B-IT.
 
+Browse our published checkpoints on [Hugging Face · small-mamay](https://huggingface.co/small-mamay).
+
 ## Approach
 
 | Experiment | What we compare |

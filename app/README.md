@@ -2,30 +2,20 @@
 
 Local site for the Zero Cycles demo. The pages follow the Figma frames: home, method
 cards, and a prompt screen. 
+The planned demo compares the original MamayLM-Gemma-3-4B-IT with four variants from the project. Each comparison uses the same Ukrainian prompt and shows the baseline and compressed model responses side by side.
 
-## Running the demo
+The shared baseline is [MamayLM-Gemma-3-4B-IT-v1.0](https://huggingface.co/INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0). See the [checkpoint map](../models/README.md) for local paths and the [benchmark table](../results/evaluation/metrics.csv) for size, ROUGE-L, MMLU, IFEval, and latency.
 
-[The server](server.py) uses the inference helpers in [`src/small_llm/demo.py`](../src/small_llm/demo.py). Install the [runtime environment](../README.md#quick-start), then run from the repository root and open [localhost:8000](http://127.0.0.1:8000).
+## Running the existing server
+
+The current backend serves the earlier BERT, Qwen, and Gemma 270M comparisons using the `demo` settings in [`config/default.yaml`](../config/default.yaml). To open it, install the [runtime environment](../README.md#quick-start) and run from the repository root.
 
 ```bash
 source .venv/bin/activate
 python app/server.py
 ```
 
-## Checkpoints
-
-Paths are relative to the repository root and come from the `demo` section of [`config/default.yaml`](../config/default.yaml).
-
-The site serves pages and stored metrics before weights are installed. To generate answers for a tab, provide both local checkpoints listed below. The quantization tab also requires `hqq` in the server environment and uses the Gemma 270M notebook's `qmodel.pt` export.
-
-| Tab | Baseline directory | Compressed directory | Notebook that saves the checkpoints |
-| --- | --- | --- | --- |
-| BERT | `models/bert-base-sst2-teacher` | `models/tiny-bert-best` | [BERT distillation](../notebooks/02-knowledge-distillation.ipynb) |
-| Qwen | `models/qwen2-1.5b-teacher` | `models/gkd-qwen2-0.5b-xlsum` | [Qwen GKD](../notebooks/05-generalised-knowledge-distillation.ipynb) |
-| Gemma pruning | `models/gemma-baseline` | `models/best_pruned_model` | [Baseline export](../notebooks/04-quantization-intro.ipynb) and [pruning](../notebooks/03-pruning-notebook.ipynb) |
-| Gemma quantization | `models/gemma-baseline` | `models/gemma-hqq-xlsum` | [Quantization intro](../notebooks/04-quantization-intro.ipynb) |
-
-The displayed metrics are read from [`results/demo_metrics.json`](../results/demo_metrics.json). For the MamayLM benchmark and combined pipelines, see the [evaluation results](../results/README.md).
+Open [localhost:8000](http://127.0.0.1:8000).
 
 ## Blind human evaluation
 The blind rating page is at http://127.0.0.1:8000/blind-evaluation, also linked from

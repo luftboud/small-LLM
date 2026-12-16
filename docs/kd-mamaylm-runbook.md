@@ -104,7 +104,7 @@ python -m scripts.distillation evaluate --models kd gkd
    the weights into `models/` and run a short demo. On a Mac, Gemma 3 generation hangs on the
    MPS backend, so start Jupyter with the CPU forced:
    ```bash
-   KD_DEVICE=cpu jupyter notebook notebooks/07-distillation-mamaylm.ipynb
+   KD_DEVICE=cpu jupyter notebook notebooks/09-distillation-mamaylm.ipynb
    ```
 4. Commit the tables, the config change and the executed notebook, then push.
 
