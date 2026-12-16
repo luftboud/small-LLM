@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.server import Handler
-from model_origin.blind_eval import BlindEvaluation, FIELDS
+from model_origin.blind_eval import FIELDS, BlindEvaluation
 from scripts.blind_data import prediction_pool
 
 
@@ -24,15 +24,23 @@ class BlindWebTests(unittest.TestCase):
         self.sessions = self.root / "sessions"
         self.predictions.mkdir()
         self.models = ("baseline", "compressed")
-        for source, index, answer in (("xlsum", "source_index", "prediction"),
-                                      ("ifeval", "index", "response")):
+        for source, index, answer in (
+            ("xlsum", "source_index", "prediction"),
+            ("ifeval", "index", "response"),
+        ):
             for model in self.models:
                 path = self.predictions / f"{source}_{model}.csv"
                 with path.open("w", newline="") as stream:
                     writer = csv.DictWriter(stream, fieldnames=[index, "prompt", answer])
                     writer.writeheader()
-                    writer.writerows({index: i, "prompt": f"Task {source} {i}",
-                                      answer: f"{model} output {source} {i}"} for i in range(10))
+                    writer.writerows(
+                        {
+                            index: i,
+                            "prompt": f"Task {source} {i}",
+                            answer: f"{model} output {source} {i}",
+                        }
+                        for i in range(10)
+                    )
         self.service = self.make_service()
 
     def make_service(self):
@@ -67,8 +75,9 @@ class BlindWebTests(unittest.TestCase):
         self.assertEqual(len(view["items"]), 2)
         self.assertEqual(view["total"], 4)
         self.assertEqual(set(view["items"][0]), {"id", "task", "answers"})
-        self.assertEqual(set(view["items"][0]["answers"][0]),
-                         {"letter", "text", "fluency", "correctness"})
+        self.assertEqual(
+            set(view["items"][0]["answers"][0]), {"letter", "text", "fluency", "correctness"}
+        )
         self.assertNotIn('"model":', raw.decode())
         self.assertNotIn('"seed":', raw.decode())
         self.assertNotIn('"reference":', raw.decode())
@@ -81,10 +90,17 @@ class BlindWebTests(unittest.TestCase):
         for item in json.loads(raw)["items"]:
             for answer in item["answers"]:
                 for criterion in ("fluency", "correctness"):
-                    status, _, result, _ = self.request("POST", "/api/blind/rating", {
-                        "item_id": item["id"], "letter": answer["letter"],
-                        "criterion": criterion, "score": 4,
-                    }, cookie)
+                    status, _, result, _ = self.request(
+                        "POST",
+                        "/api/blind/rating",
+                        {
+                            "item_id": item["id"],
+                            "letter": answer["letter"],
+                            "criterion": criterion,
+                            "score": 4,
+                        },
+                        cookie,
+                    )
                     self.assertEqual(status, 200)
         self.assertTrue(json.loads(result)["complete"])
         status, kind, raw, _ = self.request("GET", "/api/blind/export", cookie=cookie)
@@ -118,12 +134,15 @@ class BlindWebTests(unittest.TestCase):
             token, view = self.service.open()
             tokens.append(token)
             selections.add(tuple(item["id"] for item in view["items"]))
-            self.assertEqual(Counter(item["id"].split("_")[0] for item in view["items"]),
-                             {"xlsum": 1, "ifeval": 1})
+            self.assertEqual(
+                Counter(item["id"].split("_")[0] for item in view["items"]),
+                {"xlsum": 1, "ifeval": 1},
+            )
             path = self.service._path(token)
             with (path.parent.parent / "blind_eval_key.csv").open() as stream:
-                key = {(row["item_id"], row["letter"]): row["model"]
-                       for row in csv.DictReader(stream)}
+                key = {
+                    (row["item_id"], row["letter"]): row["model"] for row in csv.DictReader(stream)
+                }
             with path.open() as stream:
                 for row in csv.DictReader(stream):
                     model = key[row["item_id"], row["letter"]]
@@ -158,12 +177,17 @@ class BlindWebTests(unittest.TestCase):
 
     def test_concurrent_saves_do_not_lose_ratings(self):
         token, view = self.service.open()
-        jobs = [(item["id"], answer["letter"], criterion)
-                for item in view["items"] for answer in item["answers"]
-                for criterion in ("fluency", "correctness")]
+        jobs = [
+            (item["id"], answer["letter"], criterion)
+            for item in view["items"]
+            for answer in item["answers"]
+            for criterion in ("fluency", "correctness")
+        ]
         with ThreadPoolExecutor(max_workers=4) as pool:
-            futures = [pool.submit(self.service.rate, token, item, letter, criterion, 4)
-                       for item, letter, criterion in jobs]
+            futures = [
+                pool.submit(self.service.rate, token, item, letter, criterion, 4)
+                for item, letter, criterion in jobs
+            ]
             for future in futures:
                 future.result()
         self.assertTrue(self.service.current(token)["complete"])
@@ -222,8 +246,7 @@ class BlindWebTests(unittest.TestCase):
         with (folder / "1.csv").open() as stream:
             results = list(csv.DictReader(stream))
         with (folder / "1-key.csv").open() as stream:
-            keys = {(row["item_id"], row["letter"]): row["model"]
-                    for row in csv.DictReader(stream)}
+            keys = {(row["item_id"], row["letter"]): row["model"] for row in csv.DictReader(stream)}
         self.assertEqual(len(results), len(keys))
         for row in results:
             self.assertTrue(row["response"].startswith(keys[row["item_id"], row["letter"]]))
@@ -231,8 +254,9 @@ class BlindWebTests(unittest.TestCase):
         name, data = self.service.download(first)
         self.assertEqual(name, "1.csv")
         self.assertEqual(data, (folder / "1.csv").read_bytes())
-        self.assertEqual(sorted(path.stem for path in folder.glob("*.csv")
-                                if path.stem.isdecimal()), ["1", "2"])
+        self.assertEqual(
+            sorted(path.stem for path in folder.glob("*.csv") if path.stem.isdecimal()), ["1", "2"]
+        )
 
     def test_incomplete_results_cannot_be_submitted(self):
         token, _ = self.service.open()
@@ -245,8 +269,9 @@ class BlindWebTests(unittest.TestCase):
         tokens = [self.complete_session() for _ in range(3)]
         with ThreadPoolExecutor(max_workers=4) as pool:
             # Different service instances also coordinate through the file lock.
-            futures = [pool.submit(self.make_service().finish, token)
-                       for token in [*tokens, tokens[0]]]
+            futures = [
+                pool.submit(self.make_service().finish, token) for token in [*tokens, tokens[0]]
+            ]
             results = [future.result()["saved_as"] for future in futures]
         self.assertEqual(set(results), {"1.csv", "2.csv", "3.csv"})
         self.assertEqual(results[0], results[3])

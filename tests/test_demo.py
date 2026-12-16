@@ -129,6 +129,7 @@ def test_method_pages_and_model_tabs():
 
 def test_model_api_routes_to_configured_models(monkeypatch):
     from io import BytesIO
+
     from model_origin import demo
 
     config = load_demo_config()
@@ -159,6 +160,7 @@ def test_model_api_routes_to_configured_models(monkeypatch):
 
 def test_missing_weights_are_a_message(tmp_path):
     from dataclasses import replace
+
     from model_origin.demo import ModelPaths
 
     config = load_demo_config()

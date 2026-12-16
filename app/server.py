@@ -21,8 +21,8 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from model_origin.demo import client_boot, run_pair  # noqa: E402
 from model_origin.blind_eval import BlindEvaluation  # noqa: E402
+from model_origin.demo import client_boot, run_pair  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 STATIC = Path(__file__).resolve().parent / "static"
@@ -36,7 +36,7 @@ MIME = {
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".png": "image/png",
-    ".svg": "image/svg+xml"
+    ".svg": "image/svg+xml",
 }
 _BODY_LIMIT = 100_000
 
@@ -58,9 +58,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/blind/export":
             try:
                 name, body = _blind_service().download(self._rater_token())
-                self._send(200, "text/csv; charset=utf-8", body, {
-                    "Content-Disposition": f'attachment; filename="{name}"',
-                })
+                self._send(
+                    200,
+                    "text/csv; charset=utf-8",
+                    body,
+                    {
+                        "Content-Disposition": f'attachment; filename="{name}"',
+                    },
+                )
             except ValueError as exc:
                 self._json(400, {"error": str(exc)})
             except OSError:
@@ -84,7 +89,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802 — stdlib handler name
         path = urlparse(self.path).path
-        if path not in ("/api/infer", "/api/blind/session", "/api/blind/rating", "/api/blind/finish"):
+        if path not in (
+            "/api/infer",
+            "/api/blind/session",
+            "/api/blind/rating",
+            "/api/blind/finish",
+        ):
             self.send_error(404)
             return
         try:
@@ -111,17 +121,27 @@ class Handler(BaseHTTPRequestHandler):
                     if type(payload.get("new", False)) is not bool:
                         raise ValueError("Invalid session request.")
                     token, view = service.open(self._rater_token(), new=payload.get("new", False))
-                    self._json(200, view, {
-                        "Set-Cookie": f"blind_rater={token}; HttpOnly; SameSite=Strict; "
-                                      "Path=/api/blind; Max-Age=31536000",
-                    })
+                    self._json(
+                        200,
+                        view,
+                        {
+                            "Set-Cookie": f"blind_rater={token}; HttpOnly; SameSite=Strict; "
+                            "Path=/api/blind; Max-Age=31536000",
+                        },
+                    )
                 elif path == "/api/blind/finish":
                     self._json(200, service.finish(self._rater_token()))
                 else:
-                    self._json(200, service.rate(
-                        self._rater_token(), payload.get("item_id"), payload.get("letter"),
-                        payload.get("criterion"), payload.get("score"),
-                    ))
+                    self._json(
+                        200,
+                        service.rate(
+                            self._rater_token(),
+                            payload.get("item_id"),
+                            payload.get("letter"),
+                            payload.get("criterion"),
+                            payload.get("score"),
+                        ),
+                    )
             except ValueError as exc:
                 self._json(400, {"error": str(exc)})
             except OSError:
@@ -185,7 +205,13 @@ class Handler(BaseHTTPRequestHandler):
 @lru_cache
 def _blind_store(predictions_dir, sessions_dir, models, n_xlsum, n_ifeval, seed, completed_dir):
     return BlindEvaluation(
-        predictions_dir, sessions_dir, models, n_xlsum, n_ifeval, seed, completed_dir,
+        predictions_dir,
+        sessions_dir,
+        models,
+        n_xlsum,
+        n_ifeval,
+        seed,
+        completed_dir,
     )
 
 
@@ -196,7 +222,9 @@ def _blind_service():
         ROOT / settings.get("predictions_dir", "results/evaluation"),
         ROOT / settings.get("sessions_dir", "results/evaluation/blind_web"),
         tuple(settings.get("models", ("mamaylm-4b", "gptq-w4a16", "pruned-combined"))),
-        settings.get("n_xlsum", 15), settings.get("n_ifeval", 15), settings.get("seed", 42),
+        settings.get("n_xlsum", 15),
+        settings.get("n_ifeval", 15),
+        settings.get("seed", 42),
         ROOT / settings.get("completed_dir", "results/blind-human-evaluation"),
     )
 

@@ -13,8 +13,15 @@ from scripts.blind_data import prediction_pool
 
 CRITERIA = ("fluency", "correctness")
 FIELDS = (
-    "item_id", "source", "prompt", "reference", "letter", "response",
-    "fluency", "correctness", "comment",
+    "item_id",
+    "source",
+    "prompt",
+    "reference",
+    "letter",
+    "response",
+    "fluency",
+    "correctness",
+    "comment",
 )
 KEY_FIELDS = ("item_id", "letter", "model", "item_index")
 SESSION_ID = re.compile(r"([a-f0-9]{64})\.([a-f0-9]{32})")
@@ -22,21 +29,28 @@ SESSION_ID = re.compile(r"([a-f0-9]{64})\.([a-f0-9]{32})")
 
 class BlindEvaluation:
     def __init__(
-        self, predictions_dir, sessions_dir, models, n_xlsum=15, n_ifeval=15,
-        seed=42, completed_dir=None,
+        self,
+        predictions_dir,
+        sessions_dir,
+        models,
+        n_xlsum=15,
+        n_ifeval=15,
+        seed=42,
+        completed_dir=None,
     ):
         self.predictions_dir = Path(predictions_dir)
         self.sessions_dir = Path(sessions_dir)
         self.completed_dir = (
-            Path(completed_dir) if completed_dir else self.sessions_dir.parent / "blind-human-evaluation"
+            Path(completed_dir)
+            if completed_dir
+            else self.sessions_dir.parent / "blind-human-evaluation"
         )
         self.models = tuple(models)
         self.counts = {"xlsum": n_xlsum, "ifeval": n_ifeval}
         self.seed = seed
         self.lock = threading.Lock()
-        if (
-            any(type(n) is not int or n < 0 for n in self.counts.values())
-            or not sum(self.counts.values())
+        if any(type(n) is not int or n < 0 for n in self.counts.values()) or not sum(
+            self.counts.values()
         ):
             raise ValueError("Configure a positive number of evaluation tasks.")
 
@@ -74,19 +88,37 @@ class BlindEvaluation:
                 for key in CRITERIA
             }
             rated += all(value is not None for value in scores.values())
-            item = items.setdefault(row["item_id"], {
-                "id": row["item_id"], "task": row["prompt"], "answers": [],
-            })
-            item["answers"].append({
-                "letter": row["letter"], "text": row["response"], **scores,
-            })
+            item = items.setdefault(
+                row["item_id"],
+                {
+                    "id": row["item_id"],
+                    "task": row["prompt"],
+                    "answers": [],
+                },
+            )
+            item["answers"].append(
+                {
+                    "letter": row["letter"],
+                    "text": row["response"],
+                    **scores,
+                }
+            )
         tasks = list(items.values())
-        resume = next((index for index, item in enumerate(tasks)
-                       if any(answer[key] is None for answer in item["answers"]
-                              for key in CRITERIA)), 0)
+        resume = next(
+            (
+                index
+                for index, item in enumerate(tasks)
+                if any(answer[key] is None for answer in item["answers"] for key in CRITERIA)
+            ),
+            0,
+        )
         return {
-            "started": True, "items": tasks, "resume_index": resume, "rated": rated,
-            "total": len(rows), "complete": rated == len(rows),
+            "started": True,
+            "items": tasks,
+            "resume_index": resume,
+            "rated": rated,
+            "total": len(rows),
+            "complete": rated == len(rows),
         }
 
     def current(self, token):
@@ -136,8 +168,9 @@ class BlindEvaluation:
             raise ValueError("Choose a fluency or correctness score from 1 to 5.")
         with self.lock:
             rows, path = self._load(token)
-            row = next((row for row in rows
-                        if row["item_id"] == item_id and row["letter"] == letter), None)
+            row = next(
+                (row for row in rows if row["item_id"] == item_id and row["letter"] == letter), None
+            )
             if row is None:
                 raise ValueError("This answer does not belong to the evaluation session.")
             row[criterion] = str(score)
@@ -151,8 +184,9 @@ class BlindEvaluation:
             raise ValueError("Rate every answer before saving the results.")
         with (path.parent.parent / "blind_eval_key.csv").open(encoding="utf-8") as stream:
             pairs = {(row["item_id"], row["letter"]) for row in rows}
-            key = [row for row in csv.DictReader(stream)
-                   if (row["item_id"], row["letter"]) in pairs]
+            key = [
+                row for row in csv.DictReader(stream) if (row["item_id"], row["letter"]) in pairs
+            ]
         if len(key) != len(rows):
             raise ValueError("The saved model key does not match this evaluation.")
         self.completed_dir.mkdir(parents=True, exist_ok=True)
@@ -165,8 +199,11 @@ class BlindEvaluation:
             else:
                 counter = self.completed_dir / ".counter"
                 previous = int(counter.read_text()) if counter.exists() else 0
-                existing = [int(file.stem) for file in self.completed_dir.glob("*.csv")
-                            if file.stem.isdecimal()]
+                existing = [
+                    int(file.stem)
+                    for file in self.completed_dir.glob("*.csv")
+                    if file.stem.isdecimal()
+                ]
                 number = max([previous, *existing]) + 1
                 temporary = counter.with_suffix(".tmp")
                 temporary.write_text(str(number))
