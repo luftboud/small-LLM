@@ -400,15 +400,17 @@ def _run_pipeline(paths: ModelPaths, text: str, config: DemoConfig, kind: str = 
         base_text, base_error = _safe(lambda: _generate(base, content, device, config))
     finally:
         _CACHE.pop((kind, str(paths.base)), None)
-        del base
+        base = None
         clear_memory()
 
     compressed = _load_pipeline(paths.compressed, device, kind)
     try:
-        compressed_text, compressed_error = _safe(lambda: _generate(compressed, content, device, config))
+        compressed_text, compressed_error = _safe(
+            lambda: _generate(compressed, content, device, config)
+        )
     finally:
         _CACHE.pop((kind, str(paths.compressed)), None)
-        del compressed
+        compressed = None
         clear_memory()
 
     return _joined(base_text, base_error, compressed_text, compressed_error)
