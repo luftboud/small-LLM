@@ -17,6 +17,8 @@ from pathlib import Path
 
 import yaml
 
+from scripts.model_utils import clear_memory
+
 _LOCK = threading.Lock()
 _CACHE: dict[tuple[str, str], tuple[object, object]] = {}
 _PROMPT_LIMIT = 3000
@@ -392,12 +394,23 @@ def _load_pipeline(path: Path, device: str, kind: str = "pipeline"):
 def _run_pipeline(paths: ModelPaths, text: str, config: DemoConfig, kind: str = "pipeline") -> dict:
     device = _device()
     content = gemma_prompt(text)
+
     base = _load_pipeline(paths.base, device, kind)
+    try:
+        base_text, base_error = _safe(lambda: _generate(base, content, device, config))
+    finally:
+        _CACHE.pop((kind, str(paths.base)), None)
+        del base
+        clear_memory()
+
     compressed = _load_pipeline(paths.compressed, device, kind)
-    base_text, base_error = _safe(lambda: _generate(base, content, device, config))
-    compressed_text, compressed_error = _safe(
-        lambda: _generate(compressed, content, device, config)
-    )
+    try:
+        compressed_text, compressed_error = _safe(lambda: _generate(compressed, content, device, config))
+    finally:
+        _CACHE.pop((kind, str(paths.compressed)), None)
+        del compressed
+        clear_memory()
+
     return _joined(base_text, base_error, compressed_text, compressed_error)
 
 
