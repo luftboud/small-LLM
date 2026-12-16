@@ -359,9 +359,7 @@ def _load_pipeline(path: Path, device: str, kind: str = "pipeline"):
     )
 
     model_config = AutoConfig.from_pretrained(path, local_files_only=True)
-    mapped_queries = (
-        getattr(model_config.get_text_config(), "query_to_kv", None) is not None
-    )
+    mapped_queries = getattr(model_config.get_text_config(), "query_to_kv", None) is not None
     if mapped_queries:
         # The server can be started directly from app/, without the repo on sys.path.
         if str(repo_root()) not in sys.path:
@@ -391,9 +389,7 @@ def _load_pipeline(path: Path, device: str, kind: str = "pipeline"):
     return model, tokenizer
 
 
-def _run_pipeline(
-    paths: ModelPaths, text: str, config: DemoConfig, kind: str = "pipeline"
-) -> dict:
+def _run_pipeline(paths: ModelPaths, text: str, config: DemoConfig, kind: str = "pipeline") -> dict:
     device = _device()
     content = gemma_prompt(text)
     base = _load_pipeline(paths.base, device, kind)

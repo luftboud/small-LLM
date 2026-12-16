@@ -29,15 +29,26 @@ def anonymize(items, responses, criteria=("fluency", "correctness"), seed=0):
         for letter_index, model_index in enumerate(rng.permutation(len(models))):
             letter = string.ascii_uppercase[letter_index]
             name = models[model_index]
-            rows.append({
-                "item_id": item_id, "source": item["source"], "prompt": item["prompt"],
-                "reference": item.get("reference", ""), "letter": letter,
-                "response": responses[name][index],
-                **{criterion: "" for criterion in criteria}, "comment": "",
-            })
-            key.append({
-                "item_id": item_id, "letter": letter, "model": name, "item_index": int(index),
-            })
+            rows.append(
+                {
+                    "item_id": item_id,
+                    "source": item["source"],
+                    "prompt": item["prompt"],
+                    "reference": item.get("reference", ""),
+                    "letter": letter,
+                    "response": responses[name][index],
+                    **{criterion: "" for criterion in criteria},
+                    "comment": "",
+                }
+            )
+            key.append(
+                {
+                    "item_id": item_id,
+                    "letter": letter,
+                    "model": name,
+                    "item_index": int(index),
+                }
+            )
     return rows, key
 
 
@@ -51,7 +62,8 @@ def prediction_pool(directory, names, seed=42):
     items = []
     responses = {name: [] for name in names}
     for source, id_column, answer_column in (
-        ("xlsum", "source_index", "prediction"), ("ifeval", "index", "response"),
+        ("xlsum", "source_index", "prediction"),
+        ("ifeval", "index", "response"),
     ):
         first = None
         for name in names:
@@ -72,10 +84,14 @@ def prediction_pool(directory, names, seed=42):
                 raise ValueError("Saved evaluation answers contain duplicate task IDs.")
             if first is None:
                 first = identities
-                items.extend({
-                    "item_id": f"{source}_{row[id_column]}", "source": source,
-                    "prompt": row["prompt"],
-                } for row in table)
+                items.extend(
+                    {
+                        "item_id": f"{source}_{row[id_column]}",
+                        "source": source,
+                        "prompt": row["prompt"],
+                    }
+                    for row in table
+                )
             elif identities != first:
                 raise ValueError("The models must have answers for the same tasks and prompts.")
             responses[name].extend(row[answer_column] or "" for row in table)
