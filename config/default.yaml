@@ -2,6 +2,15 @@
 # hardcoded in src/. Override any key from the CLI, e.g.:
 #   python -m model_origin train --override model.random_forest.n_estimators=300
 
+blind_evaluation:
+  predictions_dir: results/evaluation
+  sessions_dir: results/evaluation/blind_web
+  completed_dir: results/blind-human-evaluation
+  models: [mamaylm-4b, gptq-w4a16, pruned-combined]
+  n_xlsum: 15
+  n_ifeval: 15
+  seed: 42  # fixes anonymous labels; each evaluator's task selection is random
+
 demo:
   metrics: results/demo_metrics.json
   max_new_tokens: 128

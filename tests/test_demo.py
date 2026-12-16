@@ -1,11 +1,7 @@
-"""The demo site serves the three screens and refuses to invent model output."""
+"""The demo compares four configured models using saved evaluation metrics."""
 
 import json
-import threading
-from http.server import ThreadingHTTPServer
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 
 from app.server import Handler
 from model_origin.demo import (
@@ -58,208 +54,129 @@ def test_classification_label_uses_the_design_wording():
 
 def test_default_model_directories():
     config = load_demo_config()
+    expected = {
+        "pruning": "mamaylm-gemma3-4b-pruned",
+        "quantization": "mamaylm-gemma3-4b-gptq-w4a16",
+        "distillation": "gemma3-1b-kd-mamaylm",
+        "pipeline": "mamaylm-pruned-gptq-kd-w4a16",
+    }
+    for method, folder in expected.items():
+        paths = getattr(config, method)
+        assert paths.base == ROOT / "models" / "gemma-baseline"
+        assert paths.compressed == ROOT / "models" / folder
 
-    assert config.bert.compressed == ROOT / "models" / "tiny-bert-best"
-    assert config.bert.base == ROOT / "models" / "bert-base-sst2-teacher"
-    assert config.qwen.compressed == ROOT / "models" / "gkd-qwen2-0.5b-xlsum"
-    assert config.qwen.base == ROOT / "models" / "qwen2-1.5b-teacher"
-    assert config.pruning.base == ROOT / "models" / "gemma-baseline"
-    assert config.pruning.compressed == ROOT / "models" / "best_pruned_model"
-    assert config.quantization.base == ROOT / "models" / "gemma-baseline"
-    assert config.quantization.compressed == ROOT / "models" / "gemma-hqq-xlsum"
 
+def test_reports_match_evaluation_csv():
+    import csv
 
-def test_report_rows_differ_by_pair():
-    report = load_report()
-
-    assert [row["name"] for row in report["bert"]] == [
-        "Loss",
-        "Accuracy",
-        "Size (MB)",
-        "Parameters (M)",
+    payload = json.loads((ROOT / "results/demo_metrics.json").read_text())
+    with (ROOT / "results/evaluation/metrics.csv").open() as stream:
+        models = {row["model"]: row for row in csv.DictReader(stream)}
+    expected = {
+        "pruning": "pruned-combined",
+        "quantization": "gptq-w4a16",
+        "distillation": "kd",
+        "pipeline": "pruned-kd-gptq",
+    }
+    columns = [
+        ("Розмір, GB", "size_mb", 2, 1000),
+        ("ROUGE-L", "xlsum_rougeL", 4, 1),
+        ("MMLU accuracy", "mmlu_acc", 4, 1),
+        ("IFEval prompt strict", "ifeval_prompt_strict", 4, 1),
+        ("Peak VRAM, GB", "latency_peak_vram_mb", 2, 1024),
+        ("Швидкість, tok/s", "decode_tokens_per_s_median", 2, 1),
     ]
-    assert report["bert"][0]["base"] == "0.2819"
-    assert report["bert"][0]["compressed"] == "2.1711"
-    assert report["bert"][1]["base"] == "0.9243"
-    assert report["bert"][1]["compressed"] == "0.8165"
-    assert report["bert"][2]["base"] == "419"
-    assert report["bert"][2]["compressed"] == "18"
-    assert report["bert"][3]["base"] == "109.48"
-    assert report["bert"][3]["compressed"] == "4.39"
-    assert [row["name"] for row in report["qwen"]] == [
-        "ROUGE-1",
-        "ROUGE-2",
-        "ROUGE-L",
-        "Jensen-Shenon Loss",
-        "Size (MB)",
-        "Parameters (M)",
-    ]
-    assert report["qwen"][2]["base"] == "0.0550"
-    assert report["qwen"][2]["compressed"] == "0.0533"
-    assert [row["name"] for row in report["pruning"]] == [
-        "Loss",
-        "Size (MB)",
-        "Parameters (M)",
-        "ROUGE-1",
-        "ROUGE-2",
-        "ROUGE-L",
-    ]
-    assert report["pruning"][0]["base"] == "3.8468"
-    assert report["pruning"][1]["compressed"] == "983.22"
-    assert report["pruning"][5]["compressed"] == "0.0358"
-    assert [row["name"] for row in report["quantization"]] == [
-        "Loss",
-        "Size (MB)",
-        "ROUGE-1",
-        "ROUGE-2",
-        "ROUGE-L",
-    ]
-    assert report["quantization"][0]["compressed"] == "3.8612"
-    assert report["quantization"][4]["base"] == "0.0914"
+    assert set(payload) == set(expected) == set(load_report())
+    for method, compressed in expected.items():
+        report = payload[method]
+        assert report["baseline"] == "mamaylm-4b"
+        assert report["compressed"] == compressed
+        assert len(report["rows"]) == len(columns)
+        for row, (name, column, digits, divisor) in zip(report["rows"], columns):
+            assert row["name"] == name
+            for role, model in [("base", "mamaylm-4b"), ("compressed", compressed)]:
+                assert row[role] == f"{float(models[model][column]) / divisor:.{digits}f}"
 
 
-def test_a_readme_is_not_a_weight_folder(tmp_path):
-    folder = tmp_path / "student"
-    folder.mkdir()
-    (folder / "README.md").write_text("card", encoding="utf-8")
+def test_method_pages_and_model_tabs():
+    expected = {
+        "pruning": "small-mamay/mamaylm-gemma3-4b-pruned",
+        "quantization": "small-mamay/mamaylm-gemma3-4b-gptq-w4a16",
+        "distillation": "small-mamay/gemma3-1b-kd-mamaylm",
+        "pipeline": "small-mamay/mamaylm-pruned-gptq-kd-w4a16",
+    }
+    for method, label in expected.items():
+        boot = client_boot(method)
+        assert boot["wired"] is True
+        assert boot["pair"] == method
+        assert set(boot["pairs"]) == {method}
+        assert boot["pairs"][method]["label"] == label
+        assert len(boot["pairs"][method]["examples"]) == 3
+        assert set(boot["metrics"]) == {method}
+        assert len(boot["metrics"][method]) == 6
+        handler = Handler.__new__(Handler)
+        handler.path = f"/method/{method}"
+        responses = []
+        handler._send = lambda status, content_type, body: responses.append((status, body))
+        handler.do_GET()
+        status, body = responses[0]
+        page = body.decode()
+        assert status == 200
+        assert label in page and "Зимовий ярмарок у Львові" in page
+        assert "BERT" not in page and "Qwen" not in page
+        assert "__BOOT__" not in page
 
-    assert weights_present(folder) is False
 
+def test_model_api_routes_to_configured_models(monkeypatch):
+    from io import BytesIO
+    from model_origin import demo
 
-def test_config_and_a_weight_file_count_as_weights(tmp_path):
-    folder = tmp_path / "student"
-    folder.mkdir()
-    (folder / "config.json").write_text("{}", encoding="utf-8")
-    (folder / "model.safetensors").write_bytes(b"")
+    config = load_demo_config()
+    monkeypatch.setattr(demo, "weights_present", lambda path: True)
+    monkeypatch.setattr(demo, "_keep_pair", lambda name: None)
+    calls = []
 
-    assert weights_present(folder) is True
+    def infer(paths, text, cfg, kind):
+        calls.append((paths, text, kind))
+        return {"base": "Original answer", "compressed": "Compressed answer", "error": None}
+
+    monkeypatch.setattr(demo, "_run_pipeline", infer)
+    for method in ("pruning", "quantization", "distillation", "pipeline"):
+        handler = Handler.__new__(Handler)
+        handler.path = "/api/infer"
+        data = json.dumps({"pair": method, "text": "  Стаття.  "}).encode()
+        handler.headers = {"Content-Length": str(len(data))}
+        handler.rfile = BytesIO(data)
+        responses = []
+        handler._json = lambda status, body: responses.append((status, body))
+        handler.do_POST()
+        assert responses[0][0] == 200
+        assert responses[0][1]["compressed"] == "Compressed answer"
+        assert calls[-1] == (getattr(config, method), "Стаття.", method)
+    for legacy in ("bert", "qwen"):
+        assert run_pair(legacy, "Text")["error"] == "Choose a model."
 
 
 def test_missing_weights_are_a_message(tmp_path):
+    from dataclasses import replace
+    from model_origin.demo import ModelPaths
+
     config = load_demo_config()
-    empty = config.__class__(
-        bert=config.bert.__class__(tmp_path / "teacher", tmp_path / "student"),
-        qwen=config.qwen,
-        pruning=config.pruning,
-        quantization=config.quantization,
-        metrics=config.metrics,
-        max_new_tokens=config.max_new_tokens,
-        max_prompt_tokens=config.max_prompt_tokens,
-    )
-
-    result = run_pair("bert", "a gloomy movie", config=empty)
-
-    assert result["base"] is None
-    assert result["error"]
-    assert "teacher" in result["error"]
-    assert "Traceback" not in result["error"]
+    for method in ("pruning", "quantization", "distillation", "pipeline"):
+        empty = replace(config, **{method: ModelPaths(tmp_path / "base", tmp_path / "compressed")})
+        result = run_pair(method, "Короткий текст.", config=empty)
+        assert result["base"] is None
+        assert "base" in result["error"]
+        assert "Traceback" not in result["error"]
+        assert run_pair(method, "   ")["error"] == "Enter a prompt first."
 
 
-def test_pages_and_the_unwired_send_path():
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
-    try:
-        home = _get(httpd, "/")
-        methods = _get(httpd, "/methods")
-        distillation = _get(httpd, "/method/distillation")
-        pruning = _get(httpd, "/method/pruning")
-        cat = _get_bytes(httpd, "/static/img/cat-distill.png")
-
-        assert "Zero Cycles" in home
-        assert "cat-iia.png" in home
-        assert "Demo" in methods
-        assert "Pruning" in methods and "Distillation" in methods
-        assert "BERT" in distillation and "Qwen" in distillation
-        assert "Зимовий ярмарок у Львові" in distillation
-        assert "Qwen" not in pruning
-        assert "Gemma" in pruning
-        assert "Зимовий ярмарок у Львові" in pruning
-        quantization = _get(httpd, "/method/quantization")
-        assert "Gemma" in quantization
-        assert "ROUGE-L" in quantization
-        assert cat.startswith(b"\x89PNG")
-
-        empty = _post(httpd, {"pair": "bert", "text": "   "})
-        assert empty["error"] == "Enter a prompt first."
-        status, _ = _post_raw(httpd, {"pair": "other", "text": "x"})
-        assert status == 400
-    finally:
-        httpd.shutdown()
-        thread.join(timeout=2)
-
-
-def test_distillation_boot_switches_examples_and_metrics():
-    boot = client_boot("distillation")
-    pruning = client_boot("pruning")
-
-    assert boot["wired"] is True
-    assert set(boot["pairs"]) == {"bert", "qwen"}
-    assert boot["metrics"]["bert"][0]["name"] == "Loss"
-    assert pruning["wired"] is True
-    assert pruning["pairs"]["pruning"]["label"] == "Gemma"
-    assert pruning["metrics"]["pruning"][1]["name"] == "Size (MB)"
-
-
-def test_a_quantized_checkpoint_counts_as_weights(tmp_path):
-    folder = tmp_path / "hqq"
+def test_weight_detection(tmp_path):
+    folder = tmp_path / "model"
     folder.mkdir()
-    (folder / "config.json").write_text("{}", encoding="utf-8")
-    (folder / "qmodel.pt").write_bytes(b"")
-
-    assert weights_present(folder) is True
-
-
-def test_missing_gemma_weights_are_a_message(tmp_path):
-    config = load_demo_config()
-    empty = config.__class__(
-        bert=config.bert,
-        qwen=config.qwen,
-        pruning=config.pruning.__class__(tmp_path / "base", tmp_path / "pruned"),
-        quantization=config.quantization,
-        metrics=config.metrics,
-        max_new_tokens=config.max_new_tokens,
-        max_prompt_tokens=config.max_prompt_tokens,
-    )
-
-    result = run_pair("pruning", "Короткий текст.", config=empty)
-
-    assert result["error"]
-    assert "gemma-baseline" not in result["error"]
-    assert "base" in result["error"]
-    assert "Traceback" not in result["error"]
-
-
-def _get_bytes(httpd, path: str) -> bytes:
-    port = httpd.server_address[1]
-    with urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
-        assert response.status == 200
-        return response.read()
-
-
-def _get(httpd, path: str) -> str:
-    port = httpd.server_address[1]
-    with urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
-        assert response.status == 200
-        return response.read().decode("utf-8", errors="surrogateescape")
-
-
-def _post(httpd, payload: dict) -> dict:
-    status, body = _post_raw(httpd, payload)
-    assert status == 200
-    return json.loads(body)
-
-
-def _post_raw(httpd, payload: dict):
-    port = httpd.server_address[1]
-    request = Request(
-        f"http://127.0.0.1:{port}/api/infer",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urlopen(request, timeout=5) as response:
-            return response.status, response.read().decode("utf-8")
-    except HTTPError as exc:
-        return exc.code, exc.read().decode("utf-8")
+    (folder / "README.md").write_text("card")
+    assert not weights_present(folder)
+    (folder / "config.json").write_text("{}")
+    assert not weights_present(folder)
+    (folder / "model.safetensors").write_bytes(b"")
+    assert weights_present(folder)

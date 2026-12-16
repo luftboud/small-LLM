@@ -182,7 +182,8 @@ textarea {
 
 .blurb-grid {
   display: grid;
-  grid-template-columns: 456px 456px 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px;
   margin-top: 112px;
 }
 
@@ -230,9 +231,10 @@ textarea {
 }
 
 .method-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 32px;
   margin-top: 72px;
 }
 
@@ -244,10 +246,14 @@ textarea {
   color: #e8eaf6;
   font-size: 28px;
   font-weight: 700;
+  min-width: 0;
+  text-align: center;
 }
 
 .method-card img {
   object-fit: contain;
+  object-position: center bottom;
+  max-width: 100%;
   scale: 1;
   transform-origin: center bottom;
   transition: scale 1s ease;
@@ -266,6 +272,11 @@ textarea {
 .method-card .quant {
   width: 320px;
   height: 372px;
+}
+
+.method-card .pipeline {
+  width: 320px;
+  height: 309px;
 }
 
 .usage {
@@ -294,6 +305,10 @@ textarea {
   flex: none;
 }
 
+.usage-head > div {
+  min-width: 0;
+}
+
 .pair-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -302,8 +317,10 @@ textarea {
 }
 
 .pair-tab {
-  height: 36px;
-  padding: 0 18px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 7px 18px;
+  overflow-wrap: anywhere;
   border: 1px solid #c6ccff;
   border-radius: 40px;
   background: transparent;
@@ -571,6 +588,158 @@ textarea {
   outline-offset: 3px;
 }
 
+.blind-entry a {
+  display: inline-block;
+  margin-top: 16px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid currentColor;
+  color: #e8eaf6;
+}
+
+.blind-main {
+  min-height: calc(100vh - 72px);
+  padding: 48px max(24px, calc((100vw - 1100px) / 2)) 80px;
+  background: linear-gradient(180deg, #474ac2 0%, #040c41 100%);
+}
+
+.blind-main h1 {
+  margin: 0 0 16px;
+  font-size: clamp(28px, 4vw, 48px);
+}
+
+.blind-lead,
+.blind-guide,
+.blind-status,
+.blind-progress {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.blind-guide {
+  margin: 24px 0;
+  padding: 16px 20px;
+  border: 1px solid #9899e4;
+  border-radius: 14px;
+}
+
+.blind-guide summary {
+  cursor: pointer;
+}
+
+.blind-status {
+  color: #d5d8ff;
+}
+
+.blind-status:empty {
+  display: none;
+}
+
+.blind-progress,
+.blind-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 24px 0 12px;
+}
+
+.blind-main progress {
+  width: 100%;
+  accent-color: #c6ccff;
+}
+
+.blind-task,
+.blind-answer {
+  margin-top: 24px;
+  padding: clamp(18px, 3vw, 32px);
+  border: 1px solid #9899e4;
+  border-radius: 18px;
+  background: rgba(11, 13, 26, 0.4);
+}
+
+.blind-main h2 {
+  margin: 0 0 18px;
+  font-size: 22px;
+}
+
+#blind-task,
+.blind-response {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+  line-height: 1.65;
+}
+
+.blind-answer fieldset {
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.blind-answer legend {
+  font-weight: 700;
+}
+
+.blind-hint {
+  margin: 8px 0 12px;
+  color: #c6ccff;
+  font-size: 14px;
+}
+
+.blind-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.blind-scores label {
+  position: relative;
+  cursor: pointer;
+}
+
+.blind-scores input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+
+.blind-scores span,
+.blind-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 16px;
+  border: 1px solid #c6ccff;
+  border-radius: 24px;
+  background: transparent;
+  color: #e8eaf6;
+  font: inherit;
+  cursor: pointer;
+}
+
+.blind-scores input:checked + span,
+.blind-action.is-primary {
+  background: #e8eaf6;
+  color: #1f3095;
+}
+
+.blind-scores input:focus-visible + span,
+.blind-action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+.blind-scores input:disabled + span,
+.blind-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 @media (max-width: 1100px) {
   .nav,
   .about,
@@ -601,7 +770,7 @@ textarea {
   }
 
   .method-row {
-    flex-direction: column;
+    grid-template-columns: 1fr;
     align-items: center;
     gap: 40px;
   }

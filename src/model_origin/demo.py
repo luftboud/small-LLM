@@ -1,6 +1,6 @@
 """Local demo inference for the method pages.
 
-BERT classifies a sentence. Qwen, pruning, and quantization summarize an article.
+Pruning, GPTQ, logit KD, and the combined pipeline summarize an article.
 Weights are read only from the directories in ``config/default.yaml``. A missing
 folder is a message, not a download and not a traceback.
 """
@@ -10,6 +10,7 @@ from __future__ import annotations
 import gc
 import json
 import re
+import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,12 +66,17 @@ QWEN_EXAMPLES = (
     },
 )
 
-GEMMA_PAIRS = ("pruning", "quantization")
+METHOD_LABELS = {
+    "pruning": "Pruned MamayLM",
+    "quantization": "GPTQ MamayLM",
+    "distillation": "Logit KD Gemma-3-1b",
+    "pipeline": "MamayLM · Pruning → KD → GPTQ",
+}
 
 
 @dataclass(frozen=True)
 class ModelPaths:
-    """Teacher and student directories for one distillation pair."""
+    """Baseline and compressed model directories for a method."""
 
     base: Path
     compressed: Path
@@ -87,6 +93,8 @@ class DemoConfig:
     metrics: Path
     max_new_tokens: int
     max_prompt_tokens: int
+    pipeline: ModelPaths | None = None
+    distillation: ModelPaths | None = None
 
 
 def repo_root() -> Path:
@@ -112,6 +120,8 @@ def load_demo_config(path: Path | None = None) -> DemoConfig:
         qwen=pair("qwen"),
         pruning=pair("pruning"),
         quantization=pair("quantization"),
+        pipeline=pair("pipeline"),
+        distillation=pair("distillation"),
         metrics=_resolve(root, demo.get("metrics", "results/demo_metrics.json")),
         max_new_tokens=int(demo.get("max_new_tokens", 128)),
         max_prompt_tokens=int(demo.get("max_prompt_tokens", 960)),
@@ -198,32 +208,23 @@ def load_report(path: Path | None = None) -> dict[str, list[dict[str, str]]]:
         payload = json.loads(metrics_path.read_text(encoding="utf-8"))
     else:
         payload = {}
-    return {
-        "bert": format_report(payload, "bert"),
-        "qwen": format_report(payload, "qwen"),
-        "pruning": format_report(payload, "pruning"),
-        "quantization": format_report(payload, "quantization"),
-    }
+    return {method: format_report(payload, method) for method in METHOD_LABELS}
 
 
 def client_boot(method: str) -> dict:
     """JSON the method page needs: tabs, example chips, and the static report."""
     report = load_report()
-    if method == "distillation":
-        return {
-            "wired": True,
-            "pair": "bert",
-            "pairs": {
-                "bert": {"label": "BERT", "examples": list(BERT_EXAMPLES)},
-                "qwen": {"label": "Qwen", "examples": list(QWEN_EXAMPLES)},
-            },
-            "metrics": report,
-        }
-    if method in GEMMA_PAIRS:
+    if method in METHOD_LABELS:
+        paths = getattr(load_demo_config(), method)
         return {
             "wired": True,
             "pair": method,
-            "pairs": {method: {"label": "Gemma", "examples": list(QWEN_EXAMPLES)}},
+            "pairs": {
+                method: {
+                    "label": f"small-mamay/{paths.compressed.name}",
+                    "examples": list(QWEN_EXAMPLES),
+                }
+            },
             "metrics": {method: report[method]},
         }
     return {
@@ -242,12 +243,14 @@ def run_pair(
 ) -> dict:
     """Run the teacher, then the student. Missing weights never raise."""
     cleaned = text.strip()
-    if pair_name not in ("bert", "qwen", *GEMMA_PAIRS):
+    if pair_name not in METHOD_LABELS:
         return _failure("Choose a model.")
     if not cleaned:
         return _failure("Enter a prompt first.")
     cfg = config or load_demo_config()
     paths = getattr(cfg, pair_name)
+    if paths is None:
+        return _failure("Model paths are not configured.")
     missing = [item for item in (paths.base, paths.compressed) if not weights_present(item)]
     if missing:
         listed = " and ".join(display_path(item) for item in missing)
@@ -255,11 +258,7 @@ def run_pair(
     with _LOCK:
         try:
             _keep_pair(pair_name)
-            if pair_name == "bert":
-                return _run_bert(paths, cleaned)
-            if pair_name == "qwen":
-                return _run_qwen(paths, cleaned, title, cfg)
-            return _run_gemma(paths, cleaned, cfg, quantized=pair_name == "quantization")
+            return _run_pipeline(paths, cleaned, cfg, kind=pair_name)
         except Exception as exc:  # noqa: BLE001 — the page shows one line, not a traceback
             return _failure(f"The model could not answer: {_short(exc)}")
 
@@ -346,6 +345,64 @@ def _load(path: Path, device: str, kind: str):
     model.eval()
     _CACHE[(kind, str(path))] = (model, tokenizer)
     return model, tokenizer
+
+
+def _load_pipeline(path: Path, device: str, kind: str = "pipeline"):
+    key = (kind, str(path))
+    if key in _CACHE:
+        return _CACHE[key]
+    from transformers import (
+        AutoConfig,
+        AutoModelForCausalLM,
+        AutoModelForImageTextToText,
+        AutoTokenizer,
+    )
+
+    model_config = AutoConfig.from_pretrained(path, local_files_only=True)
+    mapped_queries = (
+        getattr(model_config.get_text_config(), "query_to_kv", None) is not None
+    )
+    if mapped_queries:
+        # The server can be started directly from app/, without the repo on sys.path.
+        if str(repo_root()) not in sys.path:
+            sys.path.insert(0, str(repo_root()))
+        from scripts.prunable_gemma3 import PrunableGemma3, register_mapped_gqa
+
+        register_mapped_gqa()
+        loader = PrunableGemma3
+    elif any("ConditionalGeneration" in arch for arch in model_config.architectures or []):
+        loader = AutoModelForImageTextToText
+    else:
+        loader = AutoModelForCausalLM
+    tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    model = loader.from_pretrained(
+        path,
+        config=model_config,
+        dtype=_dtype(device),
+        device_map={"": device},
+        local_files_only=True,
+    )
+    if mapped_queries:
+        model.generation_config.cache_implementation = None
+    model.eval()
+    _CACHE[key] = (model, tokenizer)
+    return model, tokenizer
+
+
+def _run_pipeline(
+    paths: ModelPaths, text: str, config: DemoConfig, kind: str = "pipeline"
+) -> dict:
+    device = _device()
+    content = gemma_prompt(text)
+    base = _load_pipeline(paths.base, device, kind)
+    compressed = _load_pipeline(paths.compressed, device, kind)
+    base_text, base_error = _safe(lambda: _generate(base, content, device, config))
+    compressed_text, compressed_error = _safe(
+        lambda: _generate(compressed, content, device, config)
+    )
+    return _joined(base_text, base_error, compressed_text, compressed_error)
 
 
 def _run_bert(paths: ModelPaths, text: str) -> dict:

@@ -7,15 +7,22 @@ from __future__ import annotations
 
 import json
 import sys
+from functools import lru_cache
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from model_origin.demo import client_boot, run_pair  # noqa: E402
+from model_origin.blind_eval import BlindEvaluation  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 STATIC = Path(__file__).resolve().parent / "static"
@@ -23,7 +30,7 @@ PAGES = {
     "distillation": ("Knowledge Distillation", "cat-distill.png"),
     "pruning": ("Pruning", "cat-pruning.png"),
     "quantization": ("Quantization", "cat-quant.png"),
-    "pipeline": ("Compression Pipeline", "cat-pipeline.png")
+    "pipeline": ("Compression Pipeline", "cat-pipeline.png"),
 }
 MIME = {
     ".css": "text/css; charset=utf-8",
@@ -39,6 +46,26 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802 — stdlib handler name
         path = urlparse(self.path).path
+        if path == "/blind-evaluation":
+            self._send(200, "text/html; charset=utf-8", (TEMPLATES / "blind.html").read_bytes())
+            return
+        if path == "/api/blind/session":
+            try:
+                self._json(200, _blind_service().current(self._rater_token()))
+            except OSError:
+                self._json(500, {"error": "Could not load your evaluation. Please try again."})
+            return
+        if path == "/api/blind/export":
+            try:
+                name, body = _blind_service().download(self._rater_token())
+                self._send(200, "text/csv; charset=utf-8", body, {
+                    "Content-Disposition": f'attachment; filename="{name}"',
+                })
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except OSError:
+                self._json(500, {"error": "Could not export your results. Please try again."})
+            return
         if path == "/":
             self._send(200, "text/html; charset=utf-8", (TEMPLATES / "index.html").read_bytes())
             return
@@ -56,7 +83,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self) -> None:  # noqa: N802 — stdlib handler name
-        if urlparse(self.path).path != "/api/infer":
+        path = urlparse(self.path).path
+        if path not in ("/api/infer", "/api/blind/session", "/api/blind/rating", "/api/blind/finish"):
             self.send_error(404)
             return
         try:
@@ -64,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._json(400, _failure("The request was not valid JSON."))
             return
-        if length > _BODY_LIMIT:
+        if length < 0 or length > _BODY_LIMIT:
             self._json(400, _failure("The prompt is too long."))
             return
         raw = self.rfile.read(length)
@@ -73,6 +101,33 @@ class Handler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError):
             self._json(400, _failure("The request was not valid JSON."))
             return
+        if not isinstance(payload, dict):
+            self._json(400, _failure("The request was not valid JSON."))
+            return
+        if path.startswith("/api/blind/"):
+            try:
+                service = _blind_service()
+                if path == "/api/blind/session":
+                    if type(payload.get("new", False)) is not bool:
+                        raise ValueError("Invalid session request.")
+                    token, view = service.open(self._rater_token(), new=payload.get("new", False))
+                    self._json(200, view, {
+                        "Set-Cookie": f"blind_rater={token}; HttpOnly; SameSite=Strict; "
+                                      "Path=/api/blind; Max-Age=31536000",
+                    })
+                elif path == "/api/blind/finish":
+                    self._json(200, service.finish(self._rater_token()))
+                else:
+                    self._json(200, service.rate(
+                        self._rater_token(), payload.get("item_id"), payload.get("letter"),
+                        payload.get("criterion"), payload.get("score"),
+                    ))
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except OSError:
+                self._json(500, {"error": "Could not save your ratings. Please try again."})
+            return
+
         pair = payload.get("pair")
         if pair not in PAGES:
             self._json(400, _failure("Choose a model."))
@@ -86,6 +141,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt: str, *args) -> None:
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+    def _rater_token(self):
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+            return cookie["blind_rater"].value if "blind_rater" in cookie else ""
+        except Exception:
+            return ""
 
     def _static(self, relative: str) -> None:
         candidate = (STATIC / relative).resolve()
@@ -101,17 +164,41 @@ class Handler(BaseHTTPRequestHandler):
             200, MIME.get(candidate.suffix, "application/octet-stream"), candidate.read_bytes()
         )
 
-    def _json(self, status: int, payload: dict) -> None:
+    def _json(self, status: int, payload: dict, headers=None) -> None:
         body = json.dumps(payload).encode("utf-8")
-        self._send(status, "application/json; charset=utf-8", body)
+        if headers:
+            self._send(status, "application/json; charset=utf-8", body, headers)
+        else:
+            self._send(status, "application/json; charset=utf-8", body)
 
-    def _send(self, status: int, content_type: str, body: bytes) -> None:
+    def _send(self, status: int, content_type: str, body: bytes, headers=None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
+
+
+@lru_cache
+def _blind_store(predictions_dir, sessions_dir, models, n_xlsum, n_ifeval, seed, completed_dir):
+    return BlindEvaluation(
+        predictions_dir, sessions_dir, models, n_xlsum, n_ifeval, seed, completed_dir,
+    )
+
+
+def _blind_service():
+    config = yaml.safe_load((ROOT / "config/default.yaml").read_text()) or {}
+    settings = config.get("blind_evaluation") or {}
+    return _blind_store(
+        ROOT / settings.get("predictions_dir", "results/evaluation"),
+        ROOT / settings.get("sessions_dir", "results/evaluation/blind_web"),
+        tuple(settings.get("models", ("mamaylm-4b", "gptq-w4a16", "pruned-combined"))),
+        settings.get("n_xlsum", 15), settings.get("n_ifeval", 15), settings.get("seed", 42),
+        ROOT / settings.get("completed_dir", "results/blind-human-evaluation"),
+    )
 
 
 def _method_page(name: str) -> bytes:
