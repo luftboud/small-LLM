@@ -1,43 +1,150 @@
 {
-  "bert": {
-    "rows": [
-      {"name": "Loss", "base": "0.2819", "compressed": "2.1711"},
-      {"name": "Accuracy", "base": "0.9243", "compressed": "0.8165"},
-      {"name": "Size (MB)", "base": "419", "compressed": "18"},
-      {"name": "Parameters (M)", "base": "109.48", "compressed": "4.39"}
-    ]
-  },
-  "qwen": {
-    "rows": [
-      {"name": "ROUGE-1", "base": "0.0550", "compressed": "0.0533"},
-      {"name": "ROUGE-2", "base": "0.0100", "compressed": "0.0000"},
-      {"name": "ROUGE-L", "base": "0.0550", "compressed": "0.0533"},
-      {
-        "name": "Jensen-Shenon Loss",
-        "base": "-",
-        "compressed": "0.1288"
-      },
-      {"name": "Size (MB)", "base": "2944", "compressed": "942"},
-      {"name": "Parameters (M)", "base": "1543.7", "compressed": "494.0"}
-    ]
-  },
   "pruning": {
+    "baseline": "mamaylm-4b",
+    "compressed": "pruned-combined",
+    "source": "results/evaluation/metrics.csv",
     "rows": [
-      {"name": "Loss", "base": "3.8468", "compressed": "3.579"},
-      {"name": "Size (MB)", "base": "1072.39", "compressed": "983.22"},
-      {"name": "Parameters (M)", "base": "268.10", "compressed": "245.80"},
-      {"name": "ROUGE-1", "base": "0.1037", "compressed": "0.0410"},
-      {"name": "ROUGE-2", "base": "0.0268", "compressed": "0.0030"},
-      {"name": "ROUGE-L", "base": "0.0824", "compressed": "0.0358"}
+      {
+        "name": "Розмір, GB",
+        "base": "8.60",
+        "compressed": "7.87"
+      },
+      {
+        "name": "ROUGE-L",
+        "base": "0.1068",
+        "compressed": "0.0724"
+      },
+      {
+        "name": "MMLU accuracy",
+        "base": "0.5335",
+        "compressed": "0.0210"
+      },
+      {
+        "name": "IFEval prompt strict",
+        "base": "0.5088",
+        "compressed": "0.1513"
+      },
+      {
+        "name": "Peak VRAM, GB",
+        "base": "8.55",
+        "compressed": "7.85"
+      },
+      {
+        "name": "Швидкість, tok/s",
+        "base": "39.14",
+        "compressed": "41.43"
+      }
     ]
   },
   "quantization": {
+    "baseline": "mamaylm-4b",
+    "compressed": "gptq-w4a16",
+    "source": "results/evaluation/metrics.csv",
     "rows": [
-      {"name": "Loss", "base": "3.8468", "compressed": "3.8612"},
-      {"name": "Size (MB)", "base": "1072.395", "compressed": "771.585"},
-      {"name": "ROUGE-1", "base": "0.1168", "compressed": "0.1136"},
-      {"name": "ROUGE-2", "base": "0.0290", "compressed": "0.0277"},
-      {"name": "ROUGE-L", "base": "0.0914", "compressed": "0.0884"}
+      {
+        "name": "Розмір, GB",
+        "base": "8.60",
+        "compressed": "3.84"
+      },
+      {
+        "name": "ROUGE-L",
+        "base": "0.1068",
+        "compressed": "0.1051"
+      },
+      {
+        "name": "MMLU accuracy",
+        "base": "0.5335",
+        "compressed": "0.5130"
+      },
+      {
+        "name": "IFEval prompt strict",
+        "base": "0.5088",
+        "compressed": "0.4872"
+      },
+      {
+        "name": "Peak VRAM, GB",
+        "base": "8.55",
+        "compressed": "8.60"
+      },
+      {
+        "name": "Швидкість, tok/s",
+        "base": "39.14",
+        "compressed": "26.64"
+      }
+    ]
+  },
+  "distillation": {
+    "baseline": "mamaylm-4b",
+    "compressed": "kd",
+    "source": "results/evaluation/metrics.csv",
+    "rows": [
+      {
+        "name": "Розмір, GB",
+        "base": "8.60",
+        "compressed": "2.00"
+      },
+      {
+        "name": "ROUGE-L",
+        "base": "0.1068",
+        "compressed": "0.1939"
+      },
+      {
+        "name": "MMLU accuracy",
+        "base": "0.5335",
+        "compressed": "0.2580"
+      },
+      {
+        "name": "IFEval prompt strict",
+        "base": "0.5088",
+        "compressed": "0.1925"
+      },
+      {
+        "name": "Peak VRAM, GB",
+        "base": "8.55",
+        "compressed": "2.09"
+      },
+      {
+        "name": "Швидкість, tok/s",
+        "base": "39.14",
+        "compressed": "48.43"
+      }
+    ]
+  },
+  "pipeline": {
+    "baseline": "mamaylm-4b",
+    "compressed": "pruned-kd-gptq",
+    "source": "results/evaluation/metrics.csv",
+    "rows": [
+      {
+        "name": "Розмір, GB",
+        "base": "8.60",
+        "compressed": "3.65"
+      },
+      {
+        "name": "ROUGE-L",
+        "base": "0.1068",
+        "compressed": "0.2215"
+      },
+      {
+        "name": "MMLU accuracy",
+        "base": "0.5335",
+        "compressed": "0.2525"
+      },
+      {
+        "name": "IFEval prompt strict",
+        "base": "0.5088",
+        "compressed": "0.1395"
+      },
+      {
+        "name": "Peak VRAM, GB",
+        "base": "8.55",
+        "compressed": "7.89"
+      },
+      {
+        "name": "Швидкість, tok/s",
+        "base": "39.14",
+        "compressed": "27.79"
+      }
     ]
   }
 }

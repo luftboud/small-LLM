@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blind Evaluation — Zero Cycles</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,400;125,500;125,700;125,800&family=Unbounded:wght@400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/css/site.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a href="/">Zero Cycles</a>
+      <a class="is-quiet" href="/methods">TRY</a>
+    </header>
+    <main class="blind-main">
+      <h1>Rate answers</h1>
+      <p class="blind-lead">Прочитайте завдання та оцініть кожну відповідь за двома критеріями.</p>
+      <details class="blind-guide">
+        <summary>Як оцінювати</summary>
+        <p><strong>Мовлення:</strong> наскільки природна та граматично правильна українська мова.</p>
+        <p><strong>Правильність:</strong> чи виконано завдання. Для резюме — чи передано головне зі статті без вигаданих фактів; для запиту — чи виконано його інструкції.</p>
+        <p>1 — нечитабельно або завдання не виконано; 2 — значні проблеми; 3 — виконано частково або є помітні помилки; 4 — дрібні недоліки; 5 — природна мова або повністю правильна відповідь.</p>
+        <p>Оцінюйте критерії незалежно. Різні відповіді можуть мати однакові бали. Порожня відповідь — 1 за обома критеріями.</p>
+      </details>
+      <section id="blind-intro" class="blind-task">
+        <p>Оцініть відповіді на добірку завдань. Для кожного завдання показано кілька анонімних відповідей.</p>
+        <button id="blind-start" class="blind-action is-primary" type="button" disabled>Start evaluation</button>
+      </section>
+      <p id="blind-status" class="blind-status" role="status" aria-live="polite"></p>
+      <p id="blind-error" class="notice" role="alert" hidden></p>
+      <button id="blind-retry" class="blind-action" type="button" hidden>Спробувати ще раз</button>
+      <section id="blind-work" hidden>
+        <div class="blind-progress">
+          <span id="blind-position"></span>
+          <span id="blind-count"></span>
+        </div>
+        <progress id="blind-progress" max="1" value="0" aria-label="Оцінені відповіді"></progress>
+        <article class="blind-task">
+          <h2>Завдання</h2>
+          <p id="blind-task"></p>
+        </article>
+        <div id="blind-answers" class="blind-answers"></div>
+        <div class="blind-controls">
+          <button id="blind-previous" class="blind-action" type="button">← Назад</button>
+          <button id="blind-next" class="blind-action is-primary" type="button">Далі →</button>
+        </div>
+      </section>
+      <section id="blind-finished" class="blind-task" hidden>
+        <h2>Дякуємо! Усі відповіді оцінено.</h2>
+        <p id="blind-saved">Ваші оцінки збережено. Можна закрити сторінку.</p>
+        <div class="blind-controls">
+          <button id="blind-review" class="blind-action" type="button">Переглянути оцінки</button>
+          <a class="blind-action" href="/api/blind/export">Завантажити оцінки CSV</a>
+          <button id="blind-new" class="blind-action" type="button">Start new evaluation</button>
+        </div>
+      </section>
+      <noscript>Для оцінювання увімкніть JavaScript у браузері.</noscript>
+    </main>
+    <script src="/static/js/blind.js"></script>
+  </body>
+</html>

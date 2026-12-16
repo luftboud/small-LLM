@@ -1,5 +1,4 @@
 import re
-import string
 import time
 import unicodedata
 from pathlib import Path
@@ -10,6 +9,7 @@ import torch
 from ignite.metrics import RougeL
 from tqdm.auto import tqdm
 
+from scripts.blind_data import anonymize
 from scripts.prompt_formation import mmlu_prompt_formation
 from scripts.stats import bootstrap_ci, bootstrap_ratio_ci
 
@@ -287,47 +287,7 @@ def export_blind_eval(
     columns (1-5) in `items_path`; `key_path` maps (item_id, letter) to the model and
     must not be shown to them.
     """
-    models = list(responses)
-    if not models:
-        raise ValueError("No model responses to export.")
-    for model_name in models:
-        if len(responses[model_name]) != len(items):
-            raise ValueError(
-                f"{model_name}: {len(responses[model_name])} responses for {len(items)} items."
-            )
-    if len(models) > 26:
-        raise ValueError("At most 26 models fit into the letters A-Z.")
-
-    rng = np.random.default_rng(seed)
-    item_order = rng.permutation(len(items))
-    blind_rows, key_rows = [], []
-    for item_number, item_index in enumerate(item_order, start=1):
-        item = items[item_index]
-        item_id = f"item_{item_number:03d}"
-        for letter_index, model_index in enumerate(rng.permutation(len(models))):
-            letter = string.ascii_uppercase[letter_index]
-            model_name = models[model_index]
-            blind_rows.append(
-                {
-                    "item_id": item_id,
-                    "source": item["source"],
-                    "prompt": item["prompt"],
-                    "reference": item.get("reference", ""),
-                    "letter": letter,
-                    "response": responses[model_name][item_index],
-                    **{criterion: "" for criterion in criteria},
-                    "comment": "",
-                }
-            )
-            key_rows.append(
-                {
-                    "item_id": item_id,
-                    "letter": letter,
-                    "model": model_name,
-                    "item_index": int(item_index),
-                }
-            )
-
+    blind_rows, key_rows = anonymize(items, responses, criteria=criteria, seed=seed)
     blind, key = pd.DataFrame(blind_rows), pd.DataFrame(key_rows)
     for path, frame in ((items_path, blind), (key_path, key)):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
